@@ -7,6 +7,8 @@ import {createHash} from 'node:crypto';
 import {inflateRawSync} from 'node:zlib';
 import {spawn} from 'node:child_process';
 import {lockSignature,writeDependencyStamp} from './launcher-support.mjs';
+import {updateHttpError,updateNetworkError} from './update-diagnostics.mjs';
+import {checkGitUpdate,fetchGitRelease} from './git-update-transport.mjs';
 
 const REPO='goodbyte-studio/brief-to-page-app';
 const API='https://api.github.com/repos/'+REPO;
@@ -31,7 +33,14 @@ async function bytes(url,fetchImpl,cap,signal,archive=false){
     archive&&target.hostname==='codeload.github.com'&&
     (target.pathname.startsWith('/'+REPO+'/zip/')||target.pathname.startsWith('/'+REPO+'/legacy.zip/')));
   if(!trusted)throw Error('Untrusted update download location.');
-  const response=await fetchImpl(target.href,{redirect:'manual',signal,headers:{Accept:archive?'application/zip':'application/vnd.github+json','User-Agent':'Brief-to-Page-Update'}});
+  const request=()=>fetchImpl(target.href,{redirect:'manual',signal,headers:{Accept:archive?'application/zip':'application/vnd.github+json','User-Agent':'Brief-to-Page-Update'}});
+  let response;
+  // Retry only a bounded transient failure, never a 403/429 denial or limit.
+  for(let attempt=0;attempt<2;attempt++){
+   try{response=await request();}catch(error){const classified=updateNetworkError(error);if(attempt===0&&classified.transient&&!signal.aborted){await new Promise(r=>setTimeout(r,300));continue;}throw classified;}
+   if(response.status>=500&&response.status<=599&&attempt===0&&!signal.aborted&&!response.headers.get('retry-after')){await response.body?.cancel().catch(()=>{});await new Promise(r=>setTimeout(r,300));continue;}
+   break;
+  }
   if([301,302,303,307,308].includes(response.status)){
    const location=response.headers.get('location');await response.body?.cancel().catch(()=>{});if(!location||hop===2)throw Error('Invalid update redirect.');
    // For archives a redirect must retain the exact immutable SHA in its path.
@@ -40,20 +49,19 @@ async function bytes(url,fetchImpl,cap,signal,archive=false){
    if(!archive&&next.href!==target.href)throw Error('Unexpected GitHub API redirect.');
    target=next;continue;
   }
-  if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error('Official GitHub update request failed (HTTP '+response.status+'). Check repository availability and network.');}
-  if(Number(response.headers.get('content-length')||0)>cap){await response.body?.cancel().catch(()=>{});throw Error('Update response exceeds size limit.');}
+  if(!response.ok){await response.body?.cancel().catch(()=>{});throw updateHttpError(response);}
+  if(Number(response.headers.get('content-length')||0)>cap){await response.body?.cancel().catch(()=>{});throw new Error('Update response exceeds size limit.');}
   const reader=response.body?.getReader();if(!reader)throw Error('No update response body.');
   const chunks=[];let total=0;
-  try{for(;;){const item=await reader.read();if(item.done)break;total+=item.value.byteLength;if(total>cap)throw Error('Update response exceeds size limit.');chunks.push(Buffer.from(item.value));}}finally{await reader.cancel().catch(()=>{});}
+  try{for(;;){const item=await reader.read();if(item.done)break;total+=item.value.byteLength;if(total>cap)throw new Error('Update response exceeds size limit.');chunks.push(Buffer.from(item.value));}}catch(error){throw updateNetworkError(error);}finally{await reader.cancel().catch(()=>{});}
   return Buffer.concat(chunks,total);
  }
  throw Error('Invalid update response.');
 }
 async function json(url,fetchImpl,signal){return JSON.parse((await bytes(url,fetchImpl,4*1024*1024,signal)).toString('utf8'));}
-export async function checkStudioUpdate({currentCommit=null,fetchImpl=fetch}={}){
+export async function checkStudioUpdate({currentCommit=null,fetchImpl=fetch,transport='rest',gitOptions={}}={}){
  if(currentCommit!==null)sha(currentCommit);
- const data=await json(API+'/commits/main',fetchImpl,AbortSignal.timeout(15000));
- const latestCommit=sha(data.sha);
+ const latestCommit=transport==='git'?sha(await checkGitUpdate(gitOptions)):sha((await json(API+'/commits/main',fetchImpl,AbortSignal.timeout(15000))).sha);
  return {currentCommit,latestCommit,available:currentCommit!==latestCommit,unknownVersion:currentCommit===null};
 }
 export async function readInstalledCommit(projectRoot){
@@ -173,12 +181,11 @@ export async function verifyStagedSource(stageDir,commit){
  * The caller must explicitly approve the exact SHA before calling this. */
 /** An unmarked source ZIP can become managed only if every tracked byte
  * matches the exact current official commit. No untracked file is read. */
-export async function adoptCurrentSource({projectRoot,commit,fetchImpl=fetch}){
+export async function adoptCurrentSource({projectRoot,commit,fetchImpl=fetch,transport='rest',gitOptions={}}){
  sha(commit);const root=await fs.realpath(projectRoot);
  for(const name of ['.studio-version.json','.studio-update-manifest.json']){try{await fs.lstat(path.join(root,name));return false;}catch(e){if(e.code!=='ENOENT')throw e;}}
  const signal=AbortSignal.timeout(20000);
- const details=await json(API+'/commits/'+commit,fetchImpl,signal);if(details.sha!==commit)throw Error('Commit identity changed.');
- const treeSha=sha(details.commit?.tree?.sha),tree=await json(API+'/git/trees/'+treeSha+'?recursive=1',fetchImpl,signal);if(tree.sha!==treeSha)throw Error('Source tree identity changed.');
+ const tree=transport==='git'?(await fetchGitRelease(commit,gitOptions)).tree:await fetchRestTree(commit,fetchImpl,signal);
  const manifest=validateUpdateTree(tree);
  for(const [rel,entry] of manifest){
   let file=root;const parts=rel.split('/');
@@ -192,16 +199,14 @@ export async function adoptCurrentSource({projectRoot,commit,fetchImpl=fetch}){
  try{await fs.writeFile(versionPath,JSON.stringify({repo:REPO,commit})+'\n',{flag:'wx',mode:0o600});}catch(e){await fs.unlink(manifestPath).catch(()=>{});throw e;}
  return true;
 }
-export async function stageStudioUpdate({projectRoot,commit,fetchImpl=fetch,verify=verifyStage}){
+async function fetchRestTree(commit,fetchImpl,signal){const details=await json(API+'/commits/'+commit,fetchImpl,signal);if(details.sha!==commit)throw Error('Commit identity changed.');const treeSha=sha(details.commit?.tree?.sha),tree=await json(API+'/git/trees/'+treeSha+'?recursive=1',fetchImpl,signal);if(tree.sha!==treeSha)throw Error('GitHub source tree identity changed.');return tree;}
+export async function stageStudioUpdate({projectRoot,commit,fetchImpl=fetch,verify=verifyStage,transport='rest',gitOptions={}}){
  sha(commit);const root=await fs.realpath(projectRoot);const stat=await fs.stat(root);if(!stat.isDirectory()||JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8')).name!=='brief-to-page')throw Error('Invalid studio root.');
  const signal=AbortSignal.timeout(60000);
- const details=await json(API+'/commits/'+commit,fetchImpl,signal);
- if(details.sha!==commit)throw Error('Commit identity changed.');
- const treeSha=sha(details.commit?.tree?.sha);
- const tree=await json(API+'/git/trees/'+treeSha+'?recursive=1',fetchImpl,signal);
- if(tree.sha!==treeSha)throw Error('GitHub source tree identity changed.');
+ const release=transport==='git'?await fetchGitRelease(commit,gitOptions):null;
+ const tree=release?release.tree:await fetchRestTree(commit,fetchImpl,signal);
  const manifest=validateUpdateTree(tree);
- const archive=await bytes('https://codeload.github.com/'+REPO+'/zip/'+commit,fetchImpl,MAX,signal,true);
+ const archive=release?release.archive:await bytes('https://codeload.github.com/'+REPO+'/zip/'+commit,fetchImpl,MAX,signal,true);
  const files=verifyUpdateArchive(archive,commit,manifest);checkManifest(files);
  // Unique sibling. The old folder is neither renamed nor copied into a candidate.
  const stageDir=await fs.mkdtemp(path.join(path.dirname(root),'.brief-to-page-stage-'+commit.slice(0,8)+'-'));

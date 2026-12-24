@@ -20,7 +20,7 @@ try {
     page.setDefaultTimeout(8500);
     const failures:string[]=[];
     page.on('pageerror',e => failures.push(e.message));
-    let research=0, writes=0, compactResearch=0, compactWrites=0, updateRequests=0;
+    let research=0, writes=0, compactResearch=0, compactWrites=0, updateRequests=0, updateChecks=0;
     let finishPolish!: () => void;
     const polishing = new Promise<void>(resolve => { finishPolish=resolve; });
     let finishWriting!: () => void;
@@ -28,7 +28,7 @@ try {
     await page.route('**/*', async route => {
       const url=new URL(route.request().url());
       if (url.origin!==base) { if(['https://upload.wikimedia.org/mock.jpg','https://media.example.org/images/motorcycle.jpg','https://media.example.org/images/motorcycle2.jpg'].includes(route.request().url()))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}); return route.abort(); }
-      if(url.pathname==='/api/update/check')return route.fulfill({json:{currentCommit:'a'.repeat(40),latestCommit:'b'.repeat(40),available:true,unknownVersion:false,canRestart:true}});
+      if(url.pathname==='/api/update/check'){updateChecks++;if(updateChecks===1)return route.fulfill({status:429,json:{code:'rate-limited',error:'GitHub’s update-request limit is active. Another check has not been sent.',retryAt:'2026-12-25T01:00:00Z',lastKnownCommit:'a'.repeat(40),lastCheckedAt:'2026-12-25T00:00:00Z'}});return route.fulfill({json:{currentCommit:'a'.repeat(40),latestCommit:'b'.repeat(40),available:true,unknownVersion:false,canRestart:true,transport:'git'}});}
       if(url.pathname==='/api/update/stage'){updateRequests++;assert.deepEqual(route.request().postDataJSON(),{commit:'b'.repeat(40),approve:true,restart:true});return route.fulfill({json:{ready:true,restart:true,commit:'b'.repeat(40),message:'Verified. Restarting.'}});}
       if(url.pathname==='/api/update/status')return route.fulfill({json:{commit:'b'.repeat(40),status:updateRequests===1?'rolled-back':'success'}});
       if(url.pathname==='/api/health'&&updateRequests>=2)return route.fulfill({json:{status:'ok',commit:'b'.repeat(40)}});
@@ -281,7 +281,8 @@ try {
     await page.getByLabel('I checked the visual, the description and my permission to reuse this exact image.').check();
     await click('Approve source image for export');
     const approvedDownload=page.waitForEvent('download');await click('Download HTML');assert.match(await readFile((await(await approvedDownload).path())!,'utf8'),/https:\/\/media\.example\.org\/images\/motorcycle2\.jpg/);
-    await click('Check for Updates');await page.getByText('A newer release is available.',{exact:true}).waitFor();
+    await click('Check for Updates');await page.getByText('Update availability is not confirmed.',{exact:true}).waitFor();await page.getByText(/Retry after/).waitFor();await page.getByText(/This is cached, not a live check/).waitFor();assert.equal(await page.getByRole('button',{name:'Update & restart',exact:true}).count(),0);assert.equal(updateRequests,0);await page.getByRole('button',{name:'Close updates'}).click();
+    await click('Check for Updates');await page.getByText('A newer release is available.',{exact:true}).waitFor();await page.getByText(/Public Git/).waitFor();
     assert.equal(await page.getByRole('button',{name:'Update & restart',exact:true}).isEnabled(),false);
     await page.getByLabel(/Save your work, then install this exact verified release/).check();await click('Update & restart');
     await page.getByText(/previous installation was restored/).waitFor();await page.getByRole('button',{name:'Close updates'}).click();

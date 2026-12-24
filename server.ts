@@ -1,3 +1,5 @@
+import {gitAvailable} from './scripts/git-update-transport.mjs';
+import {safeUpdateFailure,readUpdateCheckCache,writeUpdateCheckCache,cachedUpdateHold} from './scripts/update-diagnostics.mjs';
 import {checkStudioUpdate,readInstalledCommit,stageStudioUpdate,adoptCurrentSource} from './scripts/studio-update.mjs';
 import {computeStudioIdentity} from './scripts/launcher-support.mjs';
 import {fetchPublicRssFeed} from './src/server/rssFeed';
@@ -3916,7 +3918,11 @@ ${trimmedHtml.slice(0, 22000)}`,
 
 // Health check
 const studioIdentity=computeStudioIdentity(path.dirname(fileURLToPath(import.meta.url)),process.env.NODE_ENV==='production'?'production':'development');
-let lastUpdateCheck:{sha:string;at:number;canRestart:boolean}|null=null,stagingUpdate=false;
+let lastUpdateCheck:{sha:string;at:number;canRestart:boolean;transport:'git'|'rest'}|null=null,stagingUpdate=false,checkingUpdate=false;
+let updateCache:Awaited<ReturnType<typeof readUpdateCheckCache>>={};
+async function localUpdateCache(){const disk=await readUpdateCheckCache(__dirname);updateCache={...disk,...updateCache};return updateCache;}
+async function noteUpdateCache(next:any){updateCache=next;await writeUpdateCheckCache(__dirname,next);}
+async function presentUpdateFailure(res:express.Response,error:unknown){const failure=safeUpdateFailure(error);const cache=await localUpdateCache();if('retryAt' in failure&&failure.retryAt)await noteUpdateCache({...cache,blockedUntil:failure.retryAt});const {status,...body}=failure;return res.status(status).json({...body,...(cache.lastKnownCommit?{lastKnownCommit:cache.lastKnownCommit}:{}),...(cache.lastCheckedAt?{lastCheckedAt:cache.lastCheckedAt}:{})});}
 const managedByLauncher=()=>process.env.BRIEF_MANAGED_LAUNCHER==='1'&&typeof process.send==='function'&&process.connected;
 async function currentUpdateBaseline(){try{try{await fs.access(path.join(__dirname,'.studio-update.lock'));return false;}catch(e:any){if(e.code!=='ENOENT')return false;}const {verifyUpdateBaseline}=await import('./scripts/transactional-update.mjs');await verifyUpdateBaseline(__dirname);return true;}catch{return false;}}
 function localUpdateRequest(req:express.Request){
@@ -3927,18 +3933,27 @@ function localUpdateRequest(req:express.Request){
  return true;
 }
 app.get('/api/update/check',async(req,res)=>{
+ res.set('Cache-Control','no-store');
  if(!localUpdateRequest(req))return res.status(403).json({error:'Update is available only on the local studio.'});
+ if(checkingUpdate||stagingUpdate)return res.status(409).json({error:'An update check or installation is already running. No second request was sent.'});
+ checkingUpdate=true;lastUpdateCheck=null;
  try{
+  const cache=await localUpdateCache(),hold=cachedUpdateHold(cache);
+  if(hold){const {status,...body}=hold;return res.status(status).json(body);}
+  const transport:'git'|'rest'=await gitAvailable()?'git':'rest';
   let currentCommit=await readInstalledCommit(__dirname);
-  let info=await checkStudioUpdate({currentCommit});
-  if(!currentCommit&&await adoptCurrentSource({projectRoot:__dirname,commit:info.latestCommit}).catch(()=>false)){
+  let info=await checkStudioUpdate({currentCommit,transport});
+  // Retain the last successfully observed head even if source adoption later fails.
+  await noteUpdateCache({lastKnownCommit:info.latestCommit,lastCheckedAt:new Date().toISOString(),transport});
+  if(!currentCommit&&await adoptCurrentSource({projectRoot:__dirname,commit:info.latestCommit,transport})){
    currentCommit=info.latestCommit;info={...info,currentCommit,available:false,unknownVersion:false};
   }
   const baseline=!!currentCommit&&await currentUpdateBaseline();
   const canRestart=!!managedByLauncher()&&baseline;
-  lastUpdateCheck={sha:info.latestCommit,at:Date.now(),canRestart};
-  return res.json({...info,canRestart,reason:canRestart?'Managed installation ready for in-place restart.':!currentCommit?'Unrecorded source version. One verified staged installation is required before in-place updates.':!baseline?'Managed source changed or could not be verified. In-place update refused to protect custom files.':'Start the studio using setup.bat or start-studio.bat for automatic restart.'});
- }catch{return res.status(502).json({error:'Could not check the official public repository. Retry later; no files changed.'});}
+  lastUpdateCheck={sha:info.latestCommit,at:Date.now(),canRestart,transport};
+  return res.json({...info,transport,lastCheckedAt:updateCache.lastCheckedAt,canRestart,reason:canRestart?'Managed installation ready for in-place restart.':!currentCommit?'Unrecorded source version. One verified staged installation is required before in-place updates.':!baseline?'Managed source changed or could not be verified. In-place update refused to protect custom files.':'Start the studio using setup.bat or start-studio.bat for automatic restart.'});
+ }catch(error){return presentUpdateFailure(res,error);}
+ finally{checkingUpdate=false;}
 });
 app.get('/api/update/status',async(req,res)=>{
  if(!localUpdateRequest(req))return res.status(403).json({error:'Update is available only on the local studio.'});
@@ -3946,15 +3961,16 @@ app.get('/api/update/status',async(req,res)=>{
 });
 app.post('/api/update/stage',async(req,res)=>{
  if(!localUpdateRequest(req)||req.body?.approve!==true||!lastUpdateCheck||req.body?.commit!==lastUpdateCheck.sha||Date.now()-lastUpdateCheck.at>10*60_000)return res.status(400).json({error:'Check the latest update first and explicitly approve the exact commit.'});
- if(stagingUpdate)return res.status(409).json({error:'Update staging is already running.'});
- stagingUpdate=true;
+ if(stagingUpdate||checkingUpdate)return res.status(409).json({error:'An update check or staging is already running.'});
+ const approvedCheck=lastUpdateCheck;stagingUpdate=true;
  try{
+  const hold=cachedUpdateHold(await localUpdateCache());if(hold){const {status,...body}=hold;return res.status(status).json(body);}
   const wantsRestart=req.body?.restart===true;
-  if(wantsRestart&&(!lastUpdateCheck.canRestart||!managedByLauncher()||!await currentUpdateBaseline()))return res.status(409).json({error:'In-place restart is unavailable. The current source may be modified or the studio was not started with its launcher. No files changed.'});
+  if(wantsRestart&&(!approvedCheck.canRestart||!managedByLauncher()||!await currentUpdateBaseline()))return res.status(409).json({error:'In-place restart is unavailable. The current source may be modified or the studio was not started with its launcher. No files changed.'});
   if(!wantsRestart&&req.body?.legacyFallback!==true)return res.status(400).json({error:'Explicitly approve the one-time staged installation if in-place update is unavailable.'});
   const markerPath=path.join(__dirname,'data','staged-update.json');
   try{await fs.access(markerPath);return res.status(409).json({error:'An update is already staged. No existing update or local files were replaced. See setup logs or use the documented recovery.'});}catch(err:any){if(err.code!=='ENOENT')throw err;}
-  const result=await stageStudioUpdate({projectRoot:__dirname,commit:lastUpdateCheck.sha});
+  const result=await stageStudioUpdate({projectRoot:__dirname,commit:approvedCheck.sha,transport:approvedCheck.transport});
   const port=req.socket.localPort||PORT;
   await fs.mkdir(path.dirname(markerPath),{recursive:true});await fs.writeFile(markerPath,JSON.stringify({commit:result.commit,stageDir:result.stageDir,port})+'\n',{flag:'wx',mode:0o600});
   if(wantsRestart){
@@ -3963,7 +3979,7 @@ app.post('/api/update/stage',async(req,res)=>{
    return res.json({ready:true,restart:true,commit:result.commit,message:'Verified. The launcher will safely restart this installation on the same port.'});
   }
   return res.json({ready:true,restart:false,commit:result.commit,message:'One-time migration staged. Download a draft backup, close the running launcher, then double-click apply-staged-update.bat. Future managed updates can restart in place.'});
- }catch{return res.status(502).json({error:'Update staging did not complete. The original installation is unchanged. Retry after checking connectivity and disk space.'});}
+ }catch(error){return presentUpdateFailure(res,error);}
  finally{stagingUpdate=false;}
 });
 app.get('/api/health', async (req, res) => {
