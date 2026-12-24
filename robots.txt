@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://goodbyte-studio.github.io/brief-to-page-app/sitemap.xml

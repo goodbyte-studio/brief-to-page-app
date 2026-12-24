@@ -1,8 +1,0 @@
-{
-  "name": "Brief to Page",
-  "description": "Local editorial research, writing, SEO review and independent publishing workbench.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}
