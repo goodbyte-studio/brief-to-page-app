@@ -1,0 +1,50 @@
+{
+  "name": "brief-to-page",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --import tsx server.ts",
+    "start": "node --import tsx server.ts",
+    "start:prod": "node --import tsx server.ts --production",
+    "studio": "node ./scripts/launch-local.mjs",
+    "build": "node ./node_modules/vite/bin/vite.js build",
+    "preview": "node ./node_modules/vite/bin/vite.js preview",
+    "clean": "node -e \"const fs = require('node:fs'); fs.rmSync('dist', { recursive: true, force: true }); fs.rmSync('server.js', { force: true })\"",
+    "lint": "node ./node_modules/typescript/bin/tsc --noEmit",
+    "test:browser": "node --import tsx scripts/test-browser.ts",
+    "evaluate": "node --import tsx scripts/evaluate-studio.ts",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@google/genai": "^3.9.0",
+    "@tailwindcss/vite": "^4.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "basic-ftp": "^6.2.3",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonrepair": "^3.15.0",
+    "jszip": "^3.10.2",
+    "lucide-react": "^0.469.0",
+    "motion": "^11.18.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.7"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/jszip": "^3.4.0",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "autoprefixer": "^10.4.20",
+    "linkedom": "^0.18.6",
+    "playwright-core": "^1.66.1",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || ^26.0.0"
+  }
+}

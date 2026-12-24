@@ -1,0 +1,22 @@
+import React,{useEffect,useState,useRef} from 'react';
+import type {NicheIdeasReport,NicheIdea} from '../server/nicheIdeas';
+const KEY='brief_to_page_research_only_v1';
+export function ResearchOnlyDrawer({topic,references,disabled,onChoose}:{topic:string;references:string[];disabled:boolean;onChoose:(idea:NicheIdea)=>void}){
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[brief,setBrief]=useState<NicheIdeasReport|null>(()=>{try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');return saved&&Array.isArray(saved.briefSources)&&typeof saved.niche==='string'?saved:null;}catch{return null;}});
+ const request=useRef<AbortController|null>(null);
+ useEffect(()=>()=>request.current?.abort(),[]);
+ const run=async()=>{if(request.current||topic.trim().length<3||disabled)return;const controller=new AbortController();request.current=controller;setBusy(true);setError('');setOpen(true);
+ try{const response=await fetch('/api/auto-blog/ideas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({niche:topic.trim().slice(0,140),referenceUrls:references}),signal:controller.signal});const data=await response.json();if(!response.ok||!Array.isArray(data.briefSources))throw Error(data.error||'Source research unavailable.');setBrief(data);try{localStorage.setItem(KEY,JSON.stringify(data))}catch{}}
+ catch(e:any){if(!controller.signal.aborted)setError(e.message||'Source research unavailable. Previous brief retained.');}
+ finally{if(request.current===controller){request.current=null;setBusy(false);}}};
+ return <div className="mt-3"><button type="button" className="compose-options text-xs" disabled={disabled||topic.trim().length<3||busy} onClick={()=>void run()}>{busy?'Researching public sources…':'Research only · no AI'}</button>{busy&&<button type="button" onClick={()=>request.current?.abort()} className="compose-options">Stop</button>}{brief&&!open&&<button type="button" onClick={()=>setOpen(true)} className="compose-options">Open saved brief</button>}
+ {open&&<section className="mt-3 rounded-xl border p-4 bg-white text-sm" aria-label="Research-only brief"><div className="flex justify-between"><h3 className="font-semibold">Source brief · no model request</h3><button type="button" onClick={()=>setOpen(false)} aria-label="Close source brief">×</button></div><p className="text-xs text-gray-600 mt-1">Public sources, short attributed extracts and dated leads only. This is not an AI-written article or a statement of verified product availability.</p>{error&&<p role="status" className="text-xs text-amber-800 mt-2">{error}</p>}
+ {brief&&<div className="mt-3"><p className="font-bold">{brief.niche}</p><p className="text-xs text-gray-600" role="status">{brief.readableCount} relevant readable sources · {brief.recentCount} dated leads · brief saved locally</p><details className="mt-2 text-xs"><summary>Provider coverage</summary>{brief.coverage.map((c,i)=><p key={i}>{c.provider}: {c.status} ({c.count}) — {c.detail}</p>)}</details>
+ {brief.briefSources.map(source=><div key={source.url} className="border-t mt-3 pt-2 text-xs"><a href={source.url} target="_blank" rel="noopener noreferrer" className="font-medium underline">{source.title} ↗</a><p className="mt-1">Source excerpt: {source.excerpt}</p></div>)}
+ {Boolean(brief.productLeads?.length)&&<details className="mt-2 text-xs"><summary>{brief.productLeads.length} readable product listing leads · verify exact details/availability</summary>{brief.productLeads.map(lead=><p key={lead.url}><a href={lead.url} target="_blank" rel="noopener noreferrer" className="underline">{lead.title} ↗</a></p>)}</details>}
+ {brief.imageLeads?.length>0&&<details className="mt-2 text-xs"><summary>{brief.imageLeads.length} source-image links · unknown rights</summary>{brief.imageLeads.map(lead=><p key={lead.imageUrl}><a href={lead.sourceUrl} target="_blank" rel="noopener noreferrer">{lead.title}</a> · <a href={lead.imageUrl} target="_blank" rel="noopener noreferrer" className="underline">Image lead ↗</a></p>)}</details>}
+ {!brief.briefSources.length&&<p className="text-xs mt-2">No relevant readable pages were retained. Review the coverage status. Nothing invented.</p>}
+ {brief.ideas.map((idea,i)=><div key={i} className="border-t mt-3 pt-2 text-xs"><p>{idea.topic} · {idea.status}</p><button disabled={disabled} type="button" className="compose-options mt-1" onClick={()=>{onChoose(idea);setOpen(false)}}>Use idea and references</button></div>)}</div>}
+ </section>}
+ </div>
+}

@@ -1,0 +1,143 @@
+[
+  {
+    "id": "moon",
+    "topic": "Why does the Moon look bigger near the horizon?",
+    "format": "explainer_guide",
+    "referenceUrls": [
+      "https://science.nasa.gov/solar-system/moon/the-moon-illusion-why-does-the-moon-look-so-big-sometimes/",
+      "https://science.nasa.gov/resource/photographing-the-moon-illusion/"
+    ],
+    "customNotes": "Distinguish apparent size, color, and orbital distance. Give a repeatable observation. Be honest about unresolved explanations.",
+    "targetWordCount": 2000
+  },
+  {
+    "id": "formats",
+    "topic": "JPEG vs PNG vs WebP for sharing photos and screenshots",
+    "format": "comparison",
+    "referenceUrls": [
+      "https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Image_types",
+      "https://developers.google.com/speed/webp"
+    ],
+    "customNotes": "Compare sending a screenshot to a colleague with publishing a photograph online. Avoid universal size savings. Include lossless WebP.",
+    "targetWordCount": 1700
+  },
+  {
+    "id": "archive",
+    "topic": "How to organize a digital photo collection by date",
+    "format": "howto_tutorial",
+    "referenceUrls": [
+      "https://blogs.loc.gov/thesignal/2011/10/four-easy-tips-for-preserving-your-digital-photographs/",
+      "https://blogs.loc.gov/thesignal/2013/11/10-tips-to-preserve-your-holiday-digital-memories/",
+      "https://blogs.loc.gov/thesignal/2011/10/mission-possible-an-easy-way-to-add-descriptions-to-digital-photos/"
+    ],
+    "customNotes": "Use a reversible workflow with sample folder and file names, handle missing dates, keep originals and verify backups before cleanup.",
+    "targetWordCount": 1700
+  },
+  {
+    "id": "garden",
+    "topic": "How to start a balcony herb garden in containers",
+    "format": "howto_tutorial",
+    "referenceUrls": [
+      "https://extension.psu.edu/growing-herbs-in-the-garden",
+      "https://extension.psu.edu/programs/master-gardener/counties/chester/how-to-gardening-brochures/container-gardening-1",
+      "https://www.extension.umd.edu/resource/growing-herbs-containers-and-indoors"
+    ],
+    "customNotes": "Address different sunlight and moisture needs. Include a simple three-pot plan for a small space.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "leaves",
+    "topic": "Why do leaves turn yellow and red in autumn?",
+    "format": "explainer_guide",
+    "referenceUrls": [
+      "https://extension.psu.edu/the-science-behind-autumn-leaf-color",
+      "https://www.nps.gov/articles/why-do-leaves-change-in-the-fall.htm",
+      "https://harvardforest.fas.harvard.edu/education-opportunities/classic-outreach-resources/autumn-foliage-color/leaf-science/leaf-pigments/"
+    ],
+    "customNotes": "Explain chlorophyll, carotenoids and anthocyanins and what to observe on one walk. Distinguish pigments already present from newly produced pigments.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "alt",
+    "topic": "How to write useful alt text for website images",
+    "format": "howto_tutorial",
+    "referenceUrls": [
+      "https://webaim.org/techniques/alttext/",
+      "https://www.w3.org/WAI/tutorials/images/decision-tree/?hl=en"
+    ],
+    "customNotes": "Show how the same image needs different treatment depending on context. Include concrete examples for decorative, linked and informative images and charts.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "birds",
+    "topic": "5 ways to make a small garden more welcoming to birds",
+    "format": "listicle_ideas",
+    "referenceUrls": [
+      "https://extension.psu.edu/landscaping-for-wildlife-trees-shrubs-and-vines",
+      "https://blog.nwf.org/2008/02/create-a-bird-friendly-habitat/",
+      "https://extension.psu.edu/caring-for-birds-in-the-winter"
+    ],
+    "customNotes": "Focus on habitat in a North American yard. Give exactly five actions. Avoid feeding or health advice and blanket species recommendations.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "telescopes",
+    "topic": "Hubble vs Webb: why the same galaxy looks different",
+    "format": "comparison",
+    "referenceUrls": [
+      "https://science.nasa.gov/mission/hubble/observatory/hubble-vs-webb/",
+      "https://science.nasa.gov/mission/webb/science-overview/science-explainers/telescope-overview/",
+      "https://science.nasa.gov/mission/hubble/overview/faqs/"
+    ],
+    "customNotes": "Compare wavelength ranges and how they overlap. Explain the complementary views without calling one telescope a universal winner.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "audio",
+    "topic": "Audacity review for editing a first podcast",
+    "format": "single_review",
+    "referenceUrls": [
+      "https://www.audacityteam.org/faq/",
+      "https://www.audacityteam.org/manual/getting-started/save-your-project/",
+      "https://support.audacityteam.org/basics/audacity-editing"
+    ],
+    "customNotes": "A documentation-based evaluation of Audacity for a solo podcaster. No hands-on claims. Explain project files versus published audio and who needs a different editor.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "design",
+    "topic": "Best free desktop tools for photo retouching, digital painting and vector drawing",
+    "format": "product_roundup",
+    "referenceUrls": [
+      "https://www.gimp.org/",
+      "https://krita.org/en/features/",
+      "https://inkscape.org/about/"
+    ],
+    "customNotes": "Compare GIMP, Krita and Inkscape, each for its own task. Give a realistic workflow for a community poster. No numerical scores or invented tests.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "sky",
+    "topic": "How to use a star chart on your first night of stargazing",
+    "format": "howto_tutorial",
+    "referenceUrls": [
+      "https://earthsky.org/space/why-do-i-need-a-planisphere/",
+      "https://science.nasa.gov/solar-system/how-to-find-good-places-to-stargaze/",
+      "https://en.wikipedia.org/wiki/Planisphere"
+    ],
+    "customNotes": "Begin with the unaided eye. Cover chart orientation, choosing time and latitude, and finding an anchor pattern. Distinguish telescope charts.",
+    "targetWordCount": 1200
+  },
+  {
+    "id": "lighting",
+    "topic": "A look back at US household LED lighting trends from 2015 to 2020",
+    "format": "news_analysis",
+    "referenceUrls": [
+      "https://www.eia.gov/TodayinEnergy/detail.php?id=51858",
+      "https://www.energy.gov/cmei/ssl/led-basics",
+      "https://www.energy.gov/articles/history-light-bulb"
+    ],
+    "customNotes": "Historical analysis of the EIA household surveys. Preserve dates and definitions. Avoid projecting these data into the present. Separate adoption data from possible explanations.",
+    "targetWordCount": 1200
+  }
+]
