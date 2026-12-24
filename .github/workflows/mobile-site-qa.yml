@@ -1,0 +1,64 @@
+name: Mobile website QA
+on:
+  push:
+    branches: [review/mobile-site-qa]
+permissions:
+  contents: read
+jobs:
+  responsive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright
+        run: npm install --no-save playwright@1.51.1
+      - name: Test actual public site with Chrome
+        shell: bash
+        run: |
+          mkdir -p screenshots
+          cat > qa.cjs <<'SCRIPT'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+            try {
+              for (const width of [320,390,768]) {
+                const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:1,isMobile:width<500,hasTouch:width<500});
+                const response=await page.goto('https://goodbyte-studio.github.io/brief-to-page-app/',{waitUntil:'networkidle'});
+                assert.equal(response.status(),200);
+                await page.locator('.review-preview img').scrollIntoViewIfNeeded();
+                await page.locator('.review-preview img').evaluate(img=>img.decode());
+                await page.locator('.screenshot img').evaluate(img=>img.decode());
+                const metrics=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,images:[...document.images].map(i=>({src:i.getAttribute('src'),naturalWidth:i.naturalWidth})),overflow:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1}).map(e=>e.tagName+'.'+e.className).slice(0,12)}));
+                console.log(JSON.stringify({requested:width,...metrics}));
+                await page.evaluate(()=>scrollTo(0,0));
+                await page.screenshot({path:'screenshots/site-'+width+'.png',fullPage:true});
+                assert.equal(metrics.width,width);
+                assert.ok(metrics.scrollWidth<=width+1,JSON.stringify(metrics));
+                assert.ok(metrics.images.every(i=>i.naturalWidth>0));
+                await page.locator('.faq-list summary').first().click();
+                assert.equal(await page.locator('.faq-list details').first().getAttribute('open'),'');
+                await page.locator('.faq-list summary').first().click();
+                assert.equal(await page.locator('.faq-list details').first().getAttribute('open'),null);
+                await page.locator('.topbar a[href="#download"]').click();
+                assert.ok(page.url().endsWith('#download'));
+                assert.ok(await page.locator('#download a.button').isVisible());
+                if(width===390) {
+                  await page.goto('https://goodbyte-studio.github.io/brief-to-page-app/',{waitUntil:'networkidle'});
+                  await page.screenshot({path:'screenshots/mobile-hero-390.png'});
+                }
+                await page.close();
+              }
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          SCRIPT
+          node qa.cjs
+      - name: Upload genuine live site screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brief-to-page-mobile-live
+          path: screenshots/
+          retention-days: 7
