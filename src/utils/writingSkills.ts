@@ -223,6 +223,7 @@ export function buildWritingSkillPromptBlock(skill?: Partial<WritingSkill> | nul
 - TARGET READER: ${s.targetAudience}
 - VOICE & PROSE CADENCE: ${s.voiceAndCadence}
 - STRUCTURAL PLAYBOOK: ${s.structuralPlaybook}
+- EDITORIAL QUALITY: Answer the reader’s actual question early. Compare exact models, dates, regions and use cases; explain meaningful tradeoffs in plain language. Attribute claims to supplied sources, distinguish observed facts from inference, preserve useful source links, disclose unknowns. Never imply hands-on tests, unearned ratings or guaranteed rankings. Cut filler; each paragraph earns its place.
 - EVIDENCE & HONESTY RULES: ${s.evidenceRules}
 - STRICTLY BANNED AI CLICHÉS (NEVER USE): ${banned.map((p) => `"${p}"`).join(', ')}
 ${s.styleSample ? `- REFERENCE STYLE CADENCE EXAMPLE (match this level of crispness, never copy verbatim): "${s.styleSample}"` : ''}`;

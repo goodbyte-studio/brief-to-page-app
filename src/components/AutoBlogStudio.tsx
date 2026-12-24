@@ -106,7 +106,7 @@ interface AutoBlogStudioProps {
   onOpenSkills: () => void;
   onOpenStores: () => void;
   onOpenWebBrowser: () => void;
-  onArticleGenerated: (article: ArticleData, summaryMessage: string) => void;
+  onArticleGenerated: (article: ArticleData, summaryMessage: string, openEditor?:boolean) => void;
   mediaSearchState?: "searching"|"ready"|"unavailable";
   onSearchVisuals?:()=>void;
   onOpenEditor: () => void;
@@ -184,6 +184,8 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
   const [referenceUrlsText, setReferenceUrlsText] = useState('');
   const [customNotes, setCustomNotes] = useState('');
   const [showOptions, setShowOptions] = useState(false);
+  const [autoOpenEditor,setAutoOpenEditor]=useState(()=>{try{return localStorage.getItem("brief-open-editor")!=="off"}catch{return true}});
+  const [retriedWriting,setRetriedWriting]=useState(false);
   const [length, setLength] = useState(0);
   const [researchFallback,setResearchFallback]=useState(false);
   const [referenceReview,setReferenceReview]=useState<Array<{url:string;status:string}>>([]);
@@ -244,7 +246,7 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
     const now=new Date().toISOString();
     const refs=Array.from(new Map([...referenceReview,...pagesRead.filter(p=>isSafeHttpUrl(p.url)).map(p=>({url:p.url,status:p.diagnostic||(p.fetchedOk?'Read; verify relevance':'Not read')}))].map(r=>[r.url,r])).values()).slice(0,12);
     const article:ArticleData={id:'research_'+crypto.randomUUID(),title:'Research draft: '+raw.slice(0,160),slug:('research-'+raw.toLowerCase().replace(/[^a-z0-9]+/g,'-')).slice(0,78),category:'Research',date:now.slice(0,10),updatedAt:now,author:'Editorial team',description:'Unpublished research notes. Source and product verification is incomplete.',heroLabel:'Research draft — not ready to publish',canonicalBase:currentDraft?.canonicalBase||'',readTime:'1 min read',sections:[{id:'review_status',type:'callout',calloutType:'caution',calloutTitle:'Research incomplete',body:'The available sources did not establish enough verified information for this topic. This is a source-review draft, not a recommendation or a finished article.'},{id:'verify_sources',type:'heading_text',heading:'Sources and next checks',body:refs.length?refs.map(r=>`[Open reference](${r.url}) — ${r.status}`).join('\n\n'):'Locate and read authoritative sources before making claims.'}],affiliateDisclosure:false,showTableOfContents:false,standaloneCss:true,researchReview:{warning:'Research incomplete. Do not publish as an article until facts and product links have been verified.',references:refs},sources:[]};
-    onArticleGenerated(article,'Saved incomplete research draft for review');setCanSaveResearchDraft(false);onOpenEditor();
+    onArticleGenerated(article,'Saved incomplete research draft for review',true);setCanSaveResearchDraft(false);
   };
   const activePreplan=preplan?.topic===topic.trim()&&preplan.requestedFormat===contentStyle&&preplan.requestedStyle===skillChoice&&preplan.manualTitle===workingTitle.trim()?preplan:null;
 
@@ -339,8 +341,10 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
       const resolvedSkill = writingSkills.find(s=>s.id===dossier.editorialIntent?.styleId)||activeSkill;
 
       // Stage 2: Human-Voice Editorial Writing shaped by the Active Writing Skill
-      const writeRes = await fetch('/api/auto-blog/write', {
-        signal: controller.signal,
+      setRetriedWriting(false);
+      const writeStarted=Date.now();
+      const requestWrite=(compact:boolean,signal:AbortSignal)=>fetch('/api/auto-blog/write', {
+        signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -348,12 +352,24 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
           research: dossier,
           tone: 'conversational_expert',
           targetWordCount: length || dossier.editorialIntent?.targetWords || 1200,
-          compactRetry,
+          compactRetry:compact,
           writingSkill: resolvedSkill || null,
           aiConfig: serverAiConfig,
         }),
       });
-      const writeData = await writeRes.json().catch(() => null);
+      let writeRes=await requestWrite(compactRetry,controller.signal);
+      let writeData=await writeRes.json().catch(()=>null);
+      let usedCompact=compactRetry;
+      if(!compactRetry && !writeRes.ok && [502,503,504].includes(writeRes.status) && writeData?.retryable===true && (!writeData.retryAfter || writeData.retryAfter<=3) && Date.now()-writeStarted<180000 && !controller.signal.aborted) {
+        setRetriedWriting(true);
+        setBrowseLog(prev=>[...prev,'Temporary writing failure. Retrying once with a compact draft using cached research.']);
+        usedCompact=true;
+        const retrySignal=AbortSignal.any([controller.signal,AbortSignal.timeout(Math.min(120000,240000-(Date.now()-writeStarted)))]);
+        if(writeData.retryAfter)await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,Math.min(3000,writeData.retryAfter*1000));retrySignal.addEventListener('abort',()=>{clearTimeout(timer);reject(retrySignal.reason)},{once:true})});
+        retrySignal.throwIfAborted();
+        writeRes=await requestWrite(true,retrySignal);
+        writeData=await writeRes.json().catch(()=>null);
+      }
       if (!writeData) throw new Error(`Writing returned an unreadable response (HTTP ${writeRes.status}). Your research is cached; retry writing.`);
       if (!writeRes.ok) {
         throw new Error(writeRes.status===504?'Writing timed out. Research is saved; try a compact draft or retry with the same model. Search provider warnings are separate from the writing timeout.':writeData.error || 'Article writing failed. Please try again.');
@@ -361,7 +377,7 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
 
       controller.signal.throwIfAborted();
       const enrichedArticle: ArticleData = writeData.article;
-      if(dossier.editorialIntent && enrichedArticle) enrichedArticle.editorialIntent={...dossier.editorialIntent,targetWords:enrichedArticle.targetWordCount||length||dossier.editorialIntent.targetWords||1200,lengthSource:compactRetry?"manual":length?'manual':dossier.editorialIntent.lengthSource||'fallback'};
+      if(dossier.editorialIntent && enrichedArticle) enrichedArticle.editorialIntent={...dossier.editorialIntent,targetWords:enrichedArticle.targetWordCount||length||dossier.editorialIntent.targetWords||1200,lengthSource:usedCompact?"manual":length?'manual':dossier.editorialIntent.lengthSource||'fallback'};
       if (!enrichedArticle?.sections?.length) throw new Error('No usable sections returned.');
       const videoLinks=referenceUrls.map(url=>youtubeReference(url)).filter((x):x is NonNullable<typeof x>=>x!==null);
       if(videoLinks.length)enrichedArticle.videoReferences=Array.from(new Map(videoLinks.map(v=>[v.url,v])).values());
@@ -377,7 +393,7 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
 
       onArticleGenerated(
         enrichedArticle,
-        `Drafted "${enrichedArticle.title}" using ${dossier.editorialIntent?.styleLabel || resolvedSkill?.name || 'Editorial skill'}`
+        `Drafted "${enrichedArticle.title}" using ${dossier.editorialIntent?.styleLabel || resolvedSkill?.name || 'Editorial skill'}`, autoOpenEditor
       );
     } catch (err: any) {
       if (controller !== request.current) return;
@@ -565,7 +581,7 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
             {isRunning ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{stage === 'researching' ? 'Researching...' : 'Writing...'}</span>
+                <span>{stage === 'researching' ? 'Researching...' : retriedWriting?'Retrying compact draft...':'Writing...'}</span>
               </>
             ) : (
               <>
@@ -574,6 +590,8 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
             )}
           </button>
         </div>
+
+        <label className="flex items-center gap-2 px-4 pb-3 text-xs text-[#5f6368]"><input type="checkbox" checked={autoOpenEditor} onChange={e=>{setAutoOpenEditor(e.target.checked);try{localStorage.setItem("brief-open-editor",e.target.checked?"on":"off")}catch{}}}/>Open Editor after writing</label>
 
         {/* Expandable Clean Options Drawer */}
         {showOptions && (

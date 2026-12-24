@@ -11,6 +11,7 @@ export type LocalServerPreset = 'custom';
 
 export interface AiRequestOverrides {
   signal?: AbortSignal;
+  retryTransient?:boolean;
   provider?: AiProviderKind;
   providerMode?: AiProviderMode;
   baseUrl?: string;
@@ -394,6 +395,7 @@ async function generateWithOpenAiCompatibleLocal(params: {
   maxTokens?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  retryTransient?:boolean;
 }): Promise<AiGenerationResult> {
   const key = endpointApiKey(params.baseUrl, params.apiKey);
   let model = (params.model || '').trim();
@@ -449,6 +451,7 @@ async function generateWithOpenAiCompatibleLocal(params: {
   };
 
   const data = await requestCompletion({
+    retryTransient:params.retryTransient,
     baseUrl: params.baseUrl, headers, body, signal: params.signal,
     timeoutMs: params.timeoutMs ?? 150000,
   });
@@ -668,6 +671,7 @@ export async function generateTextWithActiveProvider(params: {
       model: overrides?.model || process.env.LOCAL_AI_MODEL,
       apiKey: overrides?.apiKey,
       signal: overrides?.signal,
+      retryTransient:overrides?.retryTransient,
       temperature: overrides?.temperature,
       maxTokens: overrides?.maxTokens,
       timeoutMs: params.timeoutMs ?? 150000,

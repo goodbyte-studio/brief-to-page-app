@@ -115,6 +115,8 @@ export default function App() {
   const [saveFailed, setSaveFailed] = useState(false);
   const pendingBackgroundDrafts = useRef<SavedDraftEntry[]>([]);
   const [activeTab, setActiveTab] = useState<MainWorkspaceTab>('auto');
+  const activeTabRef=useRef(activeTab); activeTabRef.current=activeTab;
+  const [guideStage,setGuideStage]=useState<'edit'|'seo'|'media'|'export'>('edit');
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('seo');
   const [hubSubTab, setHubSubTab] = useState<HubSubTab>('engine');
   const [editorLayout, setEditorLayout] = useState<EditorLayoutMode>('split');
@@ -954,6 +956,11 @@ export default function App() {
         {saveFailed && <div role="alert" className="bg-amber-50 px-4 py-3 text-sm text-amber-900 text-center">
           Browser storage is unavailable, full, or contains unreadable data. Existing drafts have not been replaced. Download a backup before switching or closing. <button type="button" onClick={handleDownloadDraftBackup} className="ml-2 underline font-semibold">Download draft backup</button>
         </div>}
+        {currentArticle.sections.length>0 && (activeTab==='editor'||(activeTab==='studio'&&studioSubTab==='seo')) && <section aria-label="Article review path" className="mx-4 sm:mx-6 mt-4 flex flex-wrap items-center gap-3 text-sm border border-[#e5e7eb] rounded-lg bg-white px-4 py-3">
+          <span className="font-semibold">Review path</span><span className="text-xs text-[#5f6368]">Editor → SEO &amp; GEO → Media &amp; links → Export</span>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {activeTab==='studio'?<button className="compose-secondary" onClick={()=>{setGuideStage('media');setEditorLayout('write');setActiveTab('editor')}}>Continue to links &amp; media</button>:guideStage==='media'||guideStage==='export'?<><button className="compose-secondary" onClick={()=>setIsAffiliateModalOpen(true)}>Review affiliate links</button><button className="compose-secondary" onClick={()=>{setGuideStage('export');setIsExportModalOpen(true)}}>Review export</button></>:<button className="compose-secondary" onClick={()=>{setGuideStage('seo');setStudioSubTab('seo');setActiveTab('studio')}}>Continue to SEO &amp; GEO</button>}
+          </div></section>}
         <div hidden={activeTab !== 'auto'}>
           <AutoBlogStudio
             activeArticleId={currentArticle.id}
@@ -998,16 +1005,22 @@ export default function App() {
               setHubSubTab('browser');
               setActiveTab('ai');
             }}
-            onArticleGenerated={(article, msg) => {
+            onArticleGenerated={(article, msg, openEditor=true) => {
               article=applySiteProfile({...article,canonicalBase:currentArticle.canonicalBase,heroLabel:currentArticle.heroLabel},activeTheme);
               // The editor may have changed since generation started.
-              if (currentArticle !== currentArticleRef.current) {
+              if (currentArticle !== currentArticleRef.current || activeTabRef.current!=='auto') {
                 saveBackgroundArticle(article, 'Generated article available in Drafts');
                 void requestMediaPlan(article);
                 return;
               }
+              if(!saveDraft(currentArticleRef.current)||!saveDraft(article)){
+                saveBackgroundArticle(article,'Generated draft retained for backup; storage unavailable');
+                return;
+              }
               setUndoStack([]);
               setCurrentArticle(article);
+              setGuideStage('edit');
+              if(openEditor)setActiveTab('editor');
               showToast(msg);
               void requestMediaPlan(article);
             }}

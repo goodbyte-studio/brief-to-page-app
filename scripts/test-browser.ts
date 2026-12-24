@@ -55,6 +55,9 @@ try {
         return route.fulfill({json:{articleId:article.id,title:article.title,slots:[{id:'featured',kind:'featured',subject:article.title,status:'review',candidates:[candidate],reason:'Fixture reviewed source'}]}});
       }
       if (url.pathname==='/api/media/commons') return route.fulfill({json:{images:[{title:'Reusable mock photograph',url:'https://upload.wikimedia.org/mock.jpg',thumbnail:'https://upload.wikimedia.org/mock.jpg',credit:{author:'Fixture photographer',license:'CC BY 4.0',licenseUrl:'https://creativecommons.org/licenses/by/4.0/',sourceUrl:'https://commons.wikimedia.org/wiki/File:Mock.jpg'}}]}});
+      if(url.pathname==='/api/ai/connection/status')return route.fulfill({json:{supported:true,hasSaved:false}});
+      if(url.pathname==='/api/ai/connection/save'){const body=route.request().postDataJSON();assert.equal(body.config.apiKey,undefined);assert.equal(body.apiKey,'fixture-only-session-key');assert.equal(body.remember,true);return route.fulfill({json:{success:true,remembered:true,status:{supported:true,hasSaved:true,endpoint:body.config.baseUrl,model:body.config.model}}});}
+      if(url.pathname==='/api/ai/connection/forget'){assert.equal(route.request().postDataJSON().approve,true);return route.fulfill({json:{success:true,status:{supported:true,hasSaved:false}}});}
       if (url.pathname==='/api/ai/probe') return route.fulfill({json:{ok:true,models:['auto','mock-demo'],message:'Gateway catalogue reachable: 2 listed models. No completion sent.'}});
       if (url.pathname==='/api/auto-blog/research') {
         research++;
@@ -68,7 +71,7 @@ try {
       }
       if (url.pathname==='/api/auto-blog/write') {
         if(route.request().postDataJSON().topic==='Source preview example')return route.fulfill({json:{article:{...STARTER_TEMPLATES[3],id:'source-preview-test',title:'Source preview article',featuredImageUrl:'',featuredImageCredit:undefined,researchEvidence:{topic:'Source preview example',sources:[{title:'Current model manufacturer source',uri:'https://maker.example.org/model',excerpt:'Fixture context'}]}},wordCount:900}});
-        if(route.request().postDataJSON().topic==='Compact retry example'){compactWrites++;if(compactWrites===1)return route.fulfill({status:504,json:{error:'Writer timed out'}});assert.equal(route.request().postDataJSON().compactRetry,true);return route.fulfill({json:{article:{...STARTER_TEMPLATES[3],id:'compact-test',title:'Compact retry article',targetWordCount:800},wordCount:760,partial:true,warning:'Compact draft saved'}});}
+        if(route.request().postDataJSON().topic==='Compact retry example'){compactWrites++;if(compactWrites===1)return route.fulfill({status:504,json:{error:'Writer timed out',retryable:true}});assert.equal(route.request().postDataJSON().compactRetry,true);return route.fulfill({json:{article:{...STARTER_TEMPLATES[3],id:'compact-test',title:'Compact retry article',targetWordCount:800},wordCount:760,partial:true,warning:'Compact draft saved'}});}
         assert.equal(route.request().postDataJSON().targetWordCount,1200);
         writes++;
         if (writes===1) return route.fulfill({status:502,json:{error:'Retry this draft'}});
@@ -128,6 +131,11 @@ try {
     if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-checkpoint-fixture.png',fullPage:true});
     await click('Resume writing');
     await page.getByText('Browser test article',{exact:true}).first().waitFor();
+    await click('Continue to SEO & GEO');
+    await click('Continue to links & media');
+    await click('Split view');
+    await click('Write');
+    await page.getByLabel('Open Editor after writing',{exact:true}).uncheck();
     await page.getByText('Last 30 days: recent discovery',{exact:true}).waitFor();
     await page.getByText('Recent mock evidence',{exact:true}).waitFor();
     await page.getByText('Editorial plan',{exact:true}).waitFor();
@@ -231,6 +239,13 @@ try {
     assert.equal(await page.getByLabel('Model ID').getAttribute('list'),'gateway-models');
     await page.getByLabel('Choose discovered model').selectOption('mock-demo');
     assert.equal(await page.getByLabel('Model ID').inputValue(),'mock-demo');
+    await page.getByLabel('API Key',{exact:true}).fill('fixture-only-session-key');
+    await page.getByLabel(/Remember key securely/).check();
+    await click('Save connection');
+    await page.getByText('A securely remembered key is available for this exact endpoint and model.').waitFor();
+    assert.equal(await page.getByLabel('API Key',{exact:true}).inputValue(),'');
+    assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-only-session-key')),false);
+    await click('Forget remembered key');
     await click('Editor');
     await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
     if(await page.getByRole('button',{name:'More tools',exact:true}).count())await click('More tools');
@@ -264,7 +279,6 @@ try {
     await page.getByText(/HTTP 202; provider refused/).waitFor();
     await page.getByText('Save unverified research draft',{exact:true}).waitFor();
     await page.getByLabel('Article topic').fill('Compact retry example');await click('Research & Write');
-    await page.getByText(/Writing timed out. Research is saved/).waitFor();await click('Retry compact draft');
     await page.getByText('Compact retry article',{exact:true}).first().waitFor();
     assert.equal(compactResearch,1);assert.equal(compactWrites,2);assert.equal(await page.getByText('Compact draft saved',{exact:true}).count(),1);
     await page.getByLabel('Article topic').fill('Source preview example');await click('Research & Write');

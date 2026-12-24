@@ -26,7 +26,7 @@ test('retry once on a transient response, honor Retry-After, never follow redire
   let calls=0; const waits:number[]=[];
   const result=await requestCompletion({...options,fetchFn:async(_,init)=>{
     assert.equal(init?.redirect,'error');
-    if (!calls++) return new Response('busy',{status:429,headers:{'Retry-After':'3'}});
+    if (!calls++) return new Response('busy',{status:503,headers:{'Retry-After':'3'}});
     return Response.json({choices:[{message:{content:'done'}}]});
   },wait:async ms=>{waits.push(ms);}});
   assert.deepEqual(waits,[3000]);
@@ -38,7 +38,7 @@ test('fatal auth errors and long cooldowns do not loop or echo upstream bodies',
   for (const status of [401,403,429]) {
     let attempts=0;
     await assert.rejects(requestCompletion({...options,fetchFn:async()=>{
-      attempts++;return new Response('sensitive text',{status,headers:{'retry-after':'3600'}});
+      attempts++;return new Response('sensitive text',{status,headers:{'retry-after':'3'}});
     }}),(err:Error)=>!err.message.includes('sensitive text'));
     assert.equal(attempts,1);
   }
@@ -171,4 +171,9 @@ test('unavailable search provider is distinguished from a valid empty result and
 test('unread merchant lead cannot turn into factual product recommendation or invented price',()=>{
  const items=normalizeSections([{type:'product_pick',productName:'Fixture',productVerdict:'Claim that we tested the product',productPros:['Invented performance'],productCons:['Invented defect'],productPrice:'$999',sourceIds:[1]}],1,[{name:'Fixture',sourceType:'merchant-lead',price:'$999',sourceUrl:'https://example.org/product-1',sourceDate:'2026-12-24',productUrl:'https://example.org/product-1',verdict:'Lead only'}]);
  assert.equal(items[0].productSourceUrl,'https://example.org/product-1');assert.equal(items[0].productSourceType,'merchant-lead');assert.equal(items[0].productPrice,'');assert.deepEqual(items[0].productPros,[]);assert.match(items[0].productVerdict||'',/Listing lead only/);assert.doesNotMatch(items[0].productVerdict||'',/tested/);
+});
+
+test('writer-owned retry policy prevents duplicate transport attempts and marks only transient failures',async()=>{
+ let calls=0;await assert.rejects(requestCompletion({...options,retryTransient:false,fetchFn:async()=>{calls++;return new Response('',{status:503})}}),(e:any)=>e.retryable===true);assert.equal(calls,1);
+ calls=0;await assert.rejects(requestCompletion({...options,fetchFn:async()=>{calls++;return new Response('',{status:429,headers:{'retry-after':'1'}})}}),(e:any)=>e.status===429&&e.retryable===false);assert.equal(calls,1);
 });

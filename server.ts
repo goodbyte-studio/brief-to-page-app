@@ -1,3 +1,5 @@
+import {createGatewayCredentialVault} from './src/server/gatewayCredentialVault';
+import {selectGatewayCredential} from './src/server/gatewayConnection';
 import {gitAvailable} from './scripts/git-update-transport.mjs';
 import {safeUpdateFailure,readUpdateCheckCache,writeUpdateCheckCache,cachedUpdateHold} from './scripts/update-diagnostics.mjs';
 import {checkStudioUpdate,readInstalledCommit,stageStudioUpdate,adoptCurrentSource} from './scripts/studio-update.mjs';
@@ -125,6 +127,7 @@ import {
 } from './src/utils/sectionEditor.js';
 
 const AI_CONFIG_FILE_PATH = path.resolve(process.cwd(), 'data', 'ai-config.json');
+const gatewayCredentialVault=createGatewayCredentialVault();
 
 async function readDiskAiConfig(): Promise<any> {
   try {
@@ -190,10 +193,9 @@ async function resolveRequestAiOverrides(reqBody?: any): Promise<AiRequestOverri
   const diskOverrides = parseAiOverrides(disk);
   const reqRaw = reqBody?.aiConfig || (reqBody?.provider || reqBody?.baseUrl ? reqBody : null);
   const reqOverrides = parseAiOverrides(reqRaw);
-  return {
-    ...diskOverrides,
-    ...Object.fromEntries(Object.entries(reqOverrides).filter(([, v]) => v !== undefined)),
-  };
+  const merged:AiRequestOverrides={...diskOverrides,...Object.fromEntries(Object.entries(reqOverrides).filter(([,v])=>v!==undefined))};
+  if(merged.provider!=='gemini'&&merged.baseUrl){merged.apiKey=selectGatewayCredential(gatewayCredentialVault,merged.baseUrl,merged.model,reqOverrides.apiKey);}
+  return merged;
 }
 
 function cleanJsonText(rawText: string): string {
@@ -2597,9 +2599,30 @@ app.post('/api/ai/config', async (req, res) => {
   }
 });
 
+app.get('/api/ai/connection/status',(_req,res)=>{
+ if(!localUpdateRequest(_req))return res.status(403).json({error:'Remembered keys are available only on this local studio.'});
+ res.set('Cache-Control','no-store');return res.json(gatewayCredentialVault.status());
+});
+app.post('/api/ai/connection/save',async(req,res)=>{
+ if(!localUpdateRequest(req))return res.status(403).json({error:'Save connections only on this local studio.'});
+ const raw=req.body?.config;const config=normalizeDiskConfigForClient(raw);
+ if(!config)return res.status(400).json({error:'Enter connection settings.'});
+ try{config.baseUrl=validateCustomAiEndpointUrl(config.baseUrl);await writeDiskAiConfig(config);}catch{return res.status(400).json({error:'Could not save connection settings. Check the endpoint and local disk.'});}
+ const remember=req.body?.remember===true;
+ if(remember){
+  try{const status=gatewayCredentialVault.remember({baseUrl:config.baseUrl,model:config.model,apiKey:req.body?.apiKey});return res.json({success:true,remembered:true,status});}
+  catch{return res.status(400).json({error:'Connection settings saved, but the key could not be securely remembered. Use a session key, enter a valid key and exact loopback endpoint/model on Windows, or check local secure storage.',settingsSaved:true,status:gatewayCredentialVault.status()});}
+ }
+ return res.json({success:true,remembered:false,status:gatewayCredentialVault.status()});
+});
+app.post('/api/ai/connection/forget',(req,res)=>{
+ if(!localUpdateRequest(req)||req.body?.approve!==true)return res.status(403).json({error:'Explicitly approve removing the remembered local key.'});
+ try{return res.json({success:true,status:gatewayCredentialVault.forget()});}catch{return res.status(500).json({error:'Could not remove the securely saved key. Existing settings are unchanged.'});}
+});
+
 app.post('/api/ai/probe', async (req, res) => {
   try {
-    const { baseUrl, apiKey } = req.body || {};
+    const { baseUrl, apiKey, model } = req.body || {};
     const rawUrl = String(baseUrl || '').trim();
     if (!rawUrl) {
       return res.status(400).json({ ok: false, error: 'Please provide a Server URL.' });
@@ -2615,7 +2638,7 @@ app.post('/api/ai/probe', async (req, res) => {
 
     // Probe the endpoint with a simple models list request; never generate text.
     const started = Date.now();
-    const key = endpointApiKey(apiBaseUrl, apiKey);
+    const key = endpointApiKey(apiBaseUrl,selectGatewayCredential(gatewayCredentialVault,apiBaseUrl,model,apiKey));
     const fetchRes = await fetch(`${apiBaseUrl}/models`, {
       redirect: 'error',
       method: 'GET',
@@ -3109,7 +3132,7 @@ function parseJsonSafely<T = any>(raw: string): T | null {
 
 function respondProviderError(res: express.Response, err: ProviderError) {
   if (err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
-  return res.status(err.status).json({ ok: false, error: err.message, retryAfter: err.retryAfter });
+  return res.status(err.status).json({ ok: false, error: err.message, retryAfter: err.retryAfter, retryable:err.retryable });
 }
 
 function abortOnDisconnect(res: express.Response) {

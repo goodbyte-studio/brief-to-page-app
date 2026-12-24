@@ -146,6 +146,30 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
   const [testingAi, setTestingAi] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; latencyMs: number; message: string } | null>(null);
 
+  const [credentialStatus,setCredentialStatus]=useState<{supported:boolean;hasSaved:boolean;endpoint?:string;model?:string;unreadable?:boolean}|null>(null);
+  const [rememberKey,setRememberKey]=useState(false),[savingConnection,setSavingConnection]=useState(false),[connectionMessage,setConnectionMessage]=useState('');
+  useEffect(()=>setRememberKey(false),[config.baseUrl,config.model]);
+  useEffect(()=>{let alive=true;fetch('/api/ai/connection/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(alive&&data)setCredentialStatus(data)}).catch(()=>{});return()=>{alive=false;};},[]);
+  const localScope=(()=>{try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(config.baseUrl).hostname);}catch{return false;}})();
+  const rememberedHere=credentialStatus?.hasSaved&&credentialStatus.endpoint===config.baseUrl&&credentialStatus.model===config.model.trim();
+  const rememberAllowed=!!credentialStatus?.supported&&localScope&&!!config.model.trim()&&config.apiKey!=='local'&&!!config.apiKey.trim();
+  const saveConnection=async()=>{
+    setSavingConnection(true);setConnectionMessage('');
+    try{
+      const {apiKey,...settings}=config;const saveKey=rememberKey&&rememberAllowed;
+      const response=await fetch('/api/ai/connection/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config:settings,remember:saveKey,...(saveKey?{apiKey}:{})})});
+      const data=await response.json();if(data.status)setCredentialStatus(data.status);
+      if(!response.ok||!data.success)throw Error(data.error||'Connection could not be saved.');
+      if(data.remembered){onChangeConfig({...config,apiKey:'local'},true);setRememberKey(false);setConnectionMessage('Connection saved. The key is securely remembered for this exact endpoint and model.');}
+      else setConnectionMessage('Connection settings saved. The session key is not written to browser storage or disk.');
+    }catch(err:any){setConnectionMessage(err.message||'Could not save the connection.');}
+    finally{setSavingConnection(false);}
+  };
+  const forgetConnection=async()=>{
+    setSavingConnection(true);setConnectionMessage('');
+    try{const response=await fetch('/api/ai/connection/forget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approve:true})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not remove key.');setCredentialStatus(data.status);onChangeConfig({...config,apiKey:'local'},true);setRememberKey(false);setConnectionMessage('Remembered key removed; session key cleared. Any separately configured .env key remains available only for its endpoint.');}
+    catch(err:any){setConnectionMessage(err.message||'Could not remove key.');}finally{setSavingConnection(false);}
+  };
   const [discovering, setDiscovering] = useState(false);
   const [catalogue, setCatalogue] = useState<{ endpoint: string; models: string[]; message: string; ok: boolean } | null>(null);
   const handleDiscoverModels = async () => {
@@ -155,7 +179,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
     try {
       const res = await fetch('/api/ai/probe', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ baseUrl: endpoint, apiKey: config.apiKey === 'local' ? '' : config.apiKey }),
+        body: JSON.stringify({ baseUrl: endpoint,model:config.model, apiKey: config.apiKey === 'local' ? '' : config.apiKey }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok || !Array.isArray(data.models)) throw new Error(data?.error || 'Model discovery failed. Check that the studio and gateway are running.');
@@ -554,7 +578,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
                 </span>
               </label>
               <input
-                type="password"
+                type="password" aria-label="API Key"
                 value={config.apiKey === 'local' ? '' : config.apiKey}
                 onChange={(e) =>
                   onChangeConfig(
@@ -565,7 +589,17 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
                 placeholder="sk-... or your provider’s API key (leave blank for local servers without auth)"
                 className="w-full h-10 px-3 bg-white border border-[#dadce0] focus:border-[#1a73e8] rounded-lg text-sm font-mono text-[#202124] focus:outline-none"
               />
-              <p className="text-[11px] text-[#5f6368]">Leave blank to use the server key for this endpoint. Session overrides clear on reload or when you change endpoints.</p>
+              <p className="text-[11px] text-[#5f6368]">Leave blank to use a matching remembered key or the server’s scoped .env key. Session overrides clear on reload or when you change endpoints.</p>
+            </div>
+
+            <div className="rounded-lg border border-[#cdd4ca] bg-[#f8faf6] p-3 space-y-2">
+              <p className="text-sm font-semibold text-[#183b37]">Save your connection</p>
+              <p className="text-xs text-[#5f6368]">{rememberedHere?'A securely remembered key is available for this exact endpoint and model.':credentialStatus?.hasSaved?'A key is remembered for a different endpoint or model; it will not follow this connection.':credentialStatus?.supported?'Windows private key storage is available for a local loopback gateway.':'Secure key persistence is unavailable on this computer; use a session key.'}</p>
+              {credentialStatus?.unreadable&&<p className="text-xs text-amber-800">The stored key could not be reopened. Enter the key again to remember it.</p>}
+              <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={rememberKey&&rememberAllowed} disabled={!rememberAllowed||savingConnection} onChange={e=>setRememberKey(e.target.checked)}/><span>Remember key securely on this Windows account (exact local endpoint and model only)</span></label>
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={savingConnection||testingAi||discovering} onClick={()=>void saveConnection()} className="h-10 px-4 rounded-lg text-sm bg-[#20534a] text-white font-semibold disabled:opacity-60">{savingConnection?'Saving…':'Save connection'}</button>{credentialStatus?.hasSaved&&<button type="button" disabled={savingConnection} onClick={()=>void forgetConnection()} className="h-10 px-3 border border-[#cdd4ca] rounded-lg text-xs text-[#7b302d]">Forget remembered key</button>}</div>
+              <p className="text-xs text-[#5f6368]">Save does not send any model completion. Public or LAN gateways keep keys in session memory only.</p>
+              {connectionMessage&&<p role="status" className="text-xs text-[#30473d]">{connectionMessage}</p>}
             </div>
 
             {/* Test Connection */}
