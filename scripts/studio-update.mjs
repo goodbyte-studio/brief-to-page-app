@@ -6,6 +6,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {inflateRawSync} from 'node:zlib';
 import {spawn} from 'node:child_process';
+import {lockSignature,writeDependencyStamp} from './launcher-support.mjs';
 
 const REPO='goodbyte-studio/brief-to-page-app';
 const API='https://api.github.com/repos/'+REPO;
@@ -135,6 +136,7 @@ async function verifyStage(dir){
  try{
   await runNpm(dir,npm,['ci','--ignore-scripts','--legacy-peer-deps','--no-audit','--no-fund']);
   for(const script of ['lint','test','build'])await runNpm(dir,npm,['run',script]);
+  writeDependencyStamp(dir,lockSignature(dir));
  }finally{await fs.unlink(path.join(dir,'.studio-empty-npmrc')).catch(()=>{});}
 }
 /** Recheck the verified stage manifest before activation, without accessing user data. */
@@ -169,6 +171,27 @@ export async function verifyStagedSource(stageDir,commit){
 }
 /** Stage independently; old files never overwritten, including on verification failure.
  * The caller must explicitly approve the exact SHA before calling this. */
+/** An unmarked source ZIP can become managed only if every tracked byte
+ * matches the exact current official commit. No untracked file is read. */
+export async function adoptCurrentSource({projectRoot,commit,fetchImpl=fetch}){
+ sha(commit);const root=await fs.realpath(projectRoot);
+ for(const name of ['.studio-version.json','.studio-update-manifest.json']){try{await fs.lstat(path.join(root,name));return false;}catch(e){if(e.code!=='ENOENT')throw e;}}
+ const signal=AbortSignal.timeout(20000);
+ const details=await json(API+'/commits/'+commit,fetchImpl,signal);if(details.sha!==commit)throw Error('Commit identity changed.');
+ const treeSha=sha(details.commit?.tree?.sha),tree=await json(API+'/git/trees/'+treeSha+'?recursive=1',fetchImpl,signal);if(tree.sha!==treeSha)throw Error('Source tree identity changed.');
+ const manifest=validateUpdateTree(tree);
+ for(const [rel,entry] of manifest){
+  let file=root;const parts=rel.split('/');
+  try{for(const [i,part] of parts.entries()){file=path.join(file,part);const stat=await fs.lstat(file);if(stat.isSymbolicLink()||i<parts.length-1&&!stat.isDirectory()||i===parts.length-1&&(!stat.isFile()||stat.size!==entry.size))return false;}
+   const content=await fs.readFile(file);if(createHash('sha1').update('blob '+content.length+'\0').update(content).digest('hex')!==entry.sha)return false;
+  }catch(e){if(e.code==='ENOENT')return false;throw e;}
+ }
+ const record=JSON.stringify({repo:REPO,commit,entries:[...manifest.entries()].map(([path,v])=>({path,mode:'100644',type:'blob',sha:v.sha,size:v.size}))})+'\n';
+ const versionPath=path.join(root,'.studio-version.json'),manifestPath=path.join(root,'.studio-update-manifest.json');
+ await fs.writeFile(manifestPath,record,{flag:'wx',mode:0o600});
+ try{await fs.writeFile(versionPath,JSON.stringify({repo:REPO,commit})+'\n',{flag:'wx',mode:0o600});}catch(e){await fs.unlink(manifestPath).catch(()=>{});throw e;}
+ return true;
+}
 export async function stageStudioUpdate({projectRoot,commit,fetchImpl=fetch,verify=verifyStage}){
  sha(commit);const root=await fs.realpath(projectRoot);const stat=await fs.stat(root);if(!stat.isDirectory()||JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8')).name!=='brief-to-page')throw Error('Invalid studio root.');
  const signal=AbortSignal.timeout(60000);

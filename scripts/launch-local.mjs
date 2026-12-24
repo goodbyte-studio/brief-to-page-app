@@ -5,6 +5,10 @@ import http from 'node:http';
 import net from 'node:net';
 import {fileURLToPath} from 'node:url';
 import {spawn,spawnSync} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import {once} from 'node:events';
+import {readInstalledCommit,verifyStagedSource} from './studio-update.mjs';
+import {transactionalUpdate,verifyUpdateBaseline} from './transactional-update.mjs';
 import {supportedNodeVersion,computeStudioIdentity,healthMatches,resolveTargetPort,lockSignature,missingDependencies,dependencyStampMatches,writeDependencyStamp,safeNpmSummary,createSetupLogger} from './launcher-support.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 process.chdir(root);
@@ -56,6 +60,7 @@ function browser(url){
  try{const child=spawn(cmd,args,{detached:true,stdio:'ignore',shell:false});child.on('error',()=>console.log('[INFO] Open '+url+' manually.'));child.unref();}catch{console.log('[INFO] Open '+url+' manually.');}
 }
 async function main(){
+ if(fs.existsSync(path.join(root,'.studio-update.lock'))){console.error('[ERROR] An interrupted update needs recovery. Source and backups are retained. Do not launch until recovery is complete.');process.exitCode=1;return;}
  const node=process.versions.node;log('startup',{node});console.log('[INFO] Brief to Page setup and startup');console.log('[INFO] Setup diagnostics: logs/setup.log (no model prompts or keys).');
  if(!supportedNodeVersion()){log('node-unsupported',{node,reason:'node-version'});console.error('Use Node 22.13+, 24 or 26 LTS. Run setup.bat or install from nodejs.org.');process.exitCode=1;return;}
  const npm=npmCommand(['--version']);const npmVersion=String(npm.stdout||'').trim();log('startup',{node,npm:npmVersion});
@@ -69,15 +74,71 @@ async function main(){
  if(!ensureDependencies()){process.exitCode=1;return;}
  ensureEnvFile();
  if(process.argv.includes('--verify-only')){console.log('[OK] Setup verification complete (no server or AI request).');return;}
- // Only launch the local app, never contact a configured model during setup.
- const child=spawn(process.execPath,['--import','tsx',path.join(root,'server.ts'),'--port',String(port),'--host','127.0.0.1'],{cwd:root,env:{...process.env,PORT:String(port),NODE_ENV:'development'},stdio:'inherit',shell:false});
- let alive=true;
- child.on('error',()=>{alive=false;log('server-error',{reason:'launch-error'});process.exitCode=1;});
- child.on('exit',(code,signal)=>{alive=false;log('server-exit',{exitCode:Number.isInteger(code)?code:0,reason:'process-exit'});if(code!==0&&!['SIGINT','SIGTERM'].includes(signal))process.exitCode=code||1;});
- for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{if(alive)child.kill(sig);});
+ // Own exactly one local server process via an IPC channel. The browser does
+ // not control process IDs, commands, paths or ports.
+ let child=null,alive=false,updating=false,shuttingDown=false;
+ const timeout=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const recordUpdate=(commit,status)=>{
+  try{const dir=path.join(root,'data');fs.mkdirSync(dir,{recursive:true});const temp=path.join(dir,'update-result.'+randomBytes(6).toString('hex')+'.tmp');fs.writeFileSync(temp,JSON.stringify({commit,status,at:new Date().toISOString()})+'\n',{flag:'wx',mode:0o600});fs.renameSync(temp,path.join(dir,'update-result.json'));}catch{/* setup log and installed commit remain authoritative */}
+ };
+ const stopOwned=async owned=>{
+  if(!owned||owned.exitCode!==null||owned.signalCode!==null)return true;
+  const gone=once(owned,'exit').then(()=>true,()=>false);
+  try{if(owned.connected)owned.send({type:'brief-studio-shutdown'});else owned.kill('SIGTERM');}catch{}
+  if(await Promise.race([gone,timeout(6500).then(()=>false)]))return true;
+  // A child owned by this launcher, never a PID found on the network.
+  try{owned.kill();}catch{}
+  return Promise.race([gone,timeout(3500).then(()=>false)]);
+ };
+ const startOwned=async (_projectRoot,requestedPort,nonce)=>{
+  if(requestedPort!==port)throw Error('Unexpected update port.');
+  const owned=spawn(process.execPath,['--import','tsx',path.join(root,'server.ts'),'--port',String(port),'--host','127.0.0.1'],{cwd:root,env:{...process.env,PORT:String(port),NODE_ENV:'development',BRIEF_MANAGED_LAUNCHER:'1',BRIEF_UPDATE_NONCE:nonce},stdio:['inherit','inherit','inherit','ipc'],shell:false});
+  child=owned;alive=true;
+  owned.on('error',()=>{if(child===owned)alive=false;log('server-error',{reason:'launch-error'});if(!updating)process.exitCode=1;});
+  owned.on('exit',(code,signal)=>{if(child===owned)alive=false;log('server-exit',{exitCode:Number.isInteger(code)?code:0,reason:'process-exit'});if(!updating&&!shuttingDown&&code!==0&&!['SIGINT','SIGTERM'].includes(signal))process.exitCode=code||1;});
+  owned.on('message',message=>{if(child===owned&&!shuttingDown&&message?.type==='brief-update-ready')void doUpdate(owned,message.commit);});
+  return owned;
+ };
+ const waitOwned=async(owned,requestedPort,nonce,timeoutMs=60000)=>{
+  const expected=computeStudioIdentity(root),deadline=Date.now()+timeoutMs;
+  while(owned.exitCode===null&&owned.signalCode===null&&Date.now()<deadline){
+   const health=await probe(requestedPort,1000);
+   if(healthMatches(health,expected)&&health.data?.updateNonce===nonce)return true;
+   await timeout(400);
+  }
+  return false;
+ };
+ const doUpdate=async(owned,commit)=>{
+  if(updating||owned!==child||typeof commit!=='string'||!/^[a-f0-9]{40}$/.test(commit))return;
+  updating=true;const markerPath=path.join(root,'data','staged-update.json');const oldCommit=await readInstalledCommit(root);
+  try{
+   const raw=JSON.parse(fs.readFileSync(markerPath,'utf8'));
+   if(raw.commit!==commit||raw.port!==port||typeof raw.stageDir!=='string'||path.dirname(path.resolve(raw.stageDir))!==path.dirname(root)||!path.basename(raw.stageDir).startsWith('.brief-to-page-stage-'+commit.slice(0,8)+'-'))throw Error('Invalid update marker.');
+   const stage=await fs.promises.realpath(raw.stageDir);
+   if(stage!==path.resolve(raw.stageDir)||await readInstalledCommit(stage)!==commit)throw Error('Unverified staged source.');
+   await verifyUpdateBaseline(root);await verifyStagedSource(stage,commit);
+   console.log('[INFO] Update verified. Restarting this installation on the same port.');
+   if(!await stopOwned(owned))throw Error('Owned server did not exit.');
+   process.chdir(path.dirname(root));
+   await transactionalUpdate({projectRoot:root,stageDir:stage,commit,port,start:startOwned,waitReady:waitOwned,stop:stopOwned});
+   child?.ref?.();recordUpdate(commit,'success');log('ready',{port});console.log('[READY] Updated Brief to Page on http://localhost:'+port);
+  }catch(error){
+   // If preflight or swap failed, keep/restart only the previously verified own app.
+   let restored=false;
+   try{
+    if(!fs.existsSync(path.join(root,'.studio-update.lock'))&&oldCommit&&await readInstalledCommit(root)===oldCommit){await verifyUpdateBaseline(root);restored=true;
+     if(!alive){const nonce=randomBytes(24).toString('hex');const restarted=await startOwned(root,port,nonce);if(!await waitOwned(restarted,port,nonce,30000))restored=false;}
+     if(restored&&fs.existsSync(markerPath)){const raw=JSON.parse(fs.readFileSync(markerPath,'utf8'));if(raw.commit===commit)fs.unlinkSync(markerPath);}
+    }
+   }catch{restored=false;}
+   child?.ref?.();recordUpdate(commit,restored?'rolled-back':'failed');log('server-error',{reason:'update-failed'});console.error(restored?'[ERROR] Update failed. Previous installation retained. See setup log.':'[ERROR] Update failed; recovery may require the original launcher and retained backup. Do not overwrite your settings.');
+  }finally{process.chdir(root);updating=false;}
+ };
+ for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{if(updating){console.log('[INFO] A verified update is being applied. Wait for recovery or readiness.');return;}shuttingDown=true;if(alive)void stopOwned(child);});
+ const nonce=randomBytes(24).toString('hex'),owned=await startOwned(root,port,nonce);
  console.log('[INFO] Starting on http://localhost:'+port+'. Keep this window open.');
- const deadline=Date.now()+60_000;
- while(alive&&Date.now()<deadline){if(healthMatches(await probe(port,1000),identity)){log('ready',{port});console.log('[READY] http://localhost:'+port);browser('http://localhost:'+port);return;}await new Promise(r=>setTimeout(r,400));}
+ if(await waitOwned(owned,port,nonce)){log('ready',{port});console.log('[READY] http://localhost:'+port);browser('http://localhost:'+port);return;}
  if(alive){log('readiness-timeout',{port,reason:'timeout'});console.error('[ERROR] Server did not report the expected build ready. See setup log. Stop this instance with Ctrl+C if needed.');}
+
 }
 main().catch(()=>{log('fatal',{reason:'startup-error'});console.error('[ERROR] Setup could not complete. Verify the extracted source and see logs/setup.log.');process.exitCode=1;});

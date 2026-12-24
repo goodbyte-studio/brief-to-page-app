@@ -20,7 +20,7 @@ try {
     page.setDefaultTimeout(8500);
     const failures:string[]=[];
     page.on('pageerror',e => failures.push(e.message));
-    let research=0, writes=0, compactResearch=0, compactWrites=0;
+    let research=0, writes=0, compactResearch=0, compactWrites=0, updateRequests=0;
     let finishPolish!: () => void;
     const polishing = new Promise<void>(resolve => { finishPolish=resolve; });
     let finishWriting!: () => void;
@@ -28,8 +28,10 @@ try {
     await page.route('**/*', async route => {
       const url=new URL(route.request().url());
       if (url.origin!==base) { if(['https://upload.wikimedia.org/mock.jpg','https://media.example.org/images/motorcycle.jpg','https://media.example.org/images/motorcycle2.jpg'].includes(route.request().url()))return route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}); return route.abort(); }
-      if(url.pathname==='/api/update/check')return route.fulfill({json:{currentCommit:'a'.repeat(40),latestCommit:'b'.repeat(40),available:true,unknownVersion:false}});
-      if(url.pathname==='/api/update/stage'){assert.deepEqual(route.request().postDataJSON(),{commit:'b'.repeat(40),approve:true});return route.fulfill({json:{ready:true,commit:'b'.repeat(40),message:'Verified and staged. Apply only after closing the launcher.'}});}
+      if(url.pathname==='/api/update/check')return route.fulfill({json:{currentCommit:'a'.repeat(40),latestCommit:'b'.repeat(40),available:true,unknownVersion:false,canRestart:true}});
+      if(url.pathname==='/api/update/stage'){updateRequests++;assert.deepEqual(route.request().postDataJSON(),{commit:'b'.repeat(40),approve:true,restart:true});return route.fulfill({json:{ready:true,restart:true,commit:'b'.repeat(40),message:'Verified. Restarting.'}});}
+      if(url.pathname==='/api/update/status')return route.fulfill({json:{commit:'b'.repeat(40),status:updateRequests===1?'rolled-back':'success'}});
+      if(url.pathname==='/api/health'&&updateRequests>=2)return route.fulfill({json:{status:'ok',commit:'b'.repeat(40)}});
       if (url.pathname==='/api/ai/polish-article') {
         await polishing;
         return route.fulfill({json:{article:{...STARTER_TEMPLATES[3],title:'Polished mock article',id:'browser-test'}}});
@@ -270,9 +272,11 @@ try {
     await click('Approve source image for export');
     const approvedDownload=page.waitForEvent('download');await click('Download HTML');assert.match(await readFile((await(await approvedDownload).path())!,'utf8'),/https:\/\/media\.example\.org\/images\/motorcycle2\.jpg/);
     await click('Check for Updates');await page.getByText('A newer release is available.',{exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Download and verify update',exact:true}).isEnabled(),false);
-    await page.getByLabel('Stage this exact release in a separate folder, without replacing my current installation.').check();await click('Download and verify update');
-    await page.getByText(/Restart is explicit/).waitFor();await page.getByRole('button',{name:'Close updates'}).click();
+    assert.equal(await page.getByRole('button',{name:'Update & restart',exact:true}).isEnabled(),false);
+    await page.getByLabel(/Save your work, then install this exact verified release/).check();await click('Update & restart');
+    await page.getByText(/previous installation was restored/).waitFor();await page.getByRole('button',{name:'Close updates'}).click();
+    await click('Check for Updates');await page.getByText('A newer release is available.',{exact:true}).waitFor();await page.getByLabel(/Save your work, then install this exact verified release/).check();
+    const reloaded=page.waitForEvent('load');await click('Update & restart');await reloaded;assert.equal(updateRequests,2);await page.getByRole('button',{name:'Check for Updates'}).waitFor();
     assert.deepEqual(failures,[]);
     console.log('Browser passed: tab recovery after reload, automatic review-only visuals, retry, tabs, download, editor, reload, stop, mobile width, concurrent editing, backup round trip, offline publication review, editor views, collapsed tools, concurrent polishing, model dropdown, recent source coverage, rights-reviewed images, related video, ad slots, local publication review.');
   } finally { await browser.close(); }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
 import {deflateRawSync} from 'node:zlib';
-import {checkStudioUpdate,stageStudioUpdate,validateUpdateTree,verifyUpdateArchive,verifyStagedSource,readInstalledCommit} from '../scripts/studio-update.mjs';
+import {checkStudioUpdate,stageStudioUpdate,adoptCurrentSource,validateUpdateTree,verifyUpdateArchive,verifyStagedSource,readInstalledCommit} from '../scripts/studio-update.mjs';
 const commit='a'.repeat(40),treeSha='b'.repeat(40),old='c'.repeat(40),prefix='brief-to-page-app-'+commit+'/';
 const files={
  'package.json':JSON.stringify({name:'brief-to-page',scripts:{lint:'test',test:'test',build:'test'}}),
@@ -81,4 +81,15 @@ test('successful staged update leaves old source/data untouched; failed verify n
 });
 test('blocks untrusted network redirect before download',async()=>{
  let calls=0;await assert.rejects(()=>checkStudioUpdate({fetchImpl:async()=>{calls++;return new Response(null,{status:302,headers:{Location:'https://evil.example/steal'}});}}),/redirect/);assert.equal(calls,1);
+});
+
+test('raw source baseline adoption requires every exact official tracked byte and preserves untracked data',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'brief-adopt-test-'));try{
+  for(const [rel,content] of Object.entries(files)){await fs.mkdir(path.dirname(path.join(root,rel)),{recursive:true});await fs.writeFile(path.join(root,rel),content);}
+  await fs.writeFile(path.join(root,'.env'),'unchanged private setting');await fs.writeFile(path.join(root,'custom.txt'),'custom');
+  const mocked=async(url:string)=>url.endsWith('/commits/'+commit)?response({sha:commit,commit:{tree:{sha:treeSha}}}):response(tree);
+  await fs.writeFile(path.join(root,'server.ts'),'locally modified');assert.equal(await adoptCurrentSource({projectRoot:root,commit,fetchImpl:mocked}),false);assert.equal(await readInstalledCommit(root),null);
+  await fs.writeFile(path.join(root,'server.ts'),files['server.ts']);assert.equal(await adoptCurrentSource({projectRoot:root,commit,fetchImpl:mocked}),true);assert.equal(await readInstalledCommit(root),commit);assert.equal(await fs.readFile(path.join(root,'.env'),'utf8'),'unchanged private setting');assert.equal(await fs.readFile(path.join(root,'custom.txt'),'utf8'),'custom');
+  assert.equal(await adoptCurrentSource({projectRoot:root,commit,fetchImpl:mocked}),false);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
 });

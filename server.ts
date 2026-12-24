@@ -1,4 +1,4 @@
-import {checkStudioUpdate,readInstalledCommit,stageStudioUpdate} from './scripts/studio-update.mjs';
+import {checkStudioUpdate,readInstalledCommit,stageStudioUpdate,adoptCurrentSource} from './scripts/studio-update.mjs';
 import {computeStudioIdentity} from './scripts/launcher-support.mjs';
 import {fetchPublicRssFeed} from './src/server/rssFeed';
 import {validSourceImageLead} from './src/utils/pendingArticleMedia';
@@ -3916,7 +3916,9 @@ ${trimmedHtml.slice(0, 22000)}`,
 
 // Health check
 const studioIdentity=computeStudioIdentity(path.dirname(fileURLToPath(import.meta.url)),process.env.NODE_ENV==='production'?'production':'development');
-let lastUpdateCheck:{sha:string;at:number}|null=null,stagingUpdate=false;
+let lastUpdateCheck:{sha:string;at:number;canRestart:boolean}|null=null,stagingUpdate=false;
+const managedByLauncher=()=>process.env.BRIEF_MANAGED_LAUNCHER==='1'&&typeof process.send==='function'&&process.connected;
+async function currentUpdateBaseline(){try{try{await fs.access(path.join(__dirname,'.studio-update.lock'));return false;}catch(e:any){if(e.code!=='ENOENT')return false;}const {verifyUpdateBaseline}=await import('./scripts/transactional-update.mjs');await verifyUpdateBaseline(__dirname);return true;}catch{return false;}}
 function localUpdateRequest(req:express.Request){
  const ip=req.socket.remoteAddress||'';
  const origin=req.get('origin');
@@ -3926,27 +3928,52 @@ function localUpdateRequest(req:express.Request){
 }
 app.get('/api/update/check',async(req,res)=>{
  if(!localUpdateRequest(req))return res.status(403).json({error:'Update is available only on the local studio.'});
- try{const info=await checkStudioUpdate({currentCommit:await readInstalledCommit(__dirname)});lastUpdateCheck={sha:info.latestCommit,at:Date.now()};return res.json(info);}
- catch{return res.status(502).json({error:'Could not check the official public repository. Retry later; no files changed.'});}
+ try{
+  let currentCommit=await readInstalledCommit(__dirname);
+  let info=await checkStudioUpdate({currentCommit});
+  if(!currentCommit&&await adoptCurrentSource({projectRoot:__dirname,commit:info.latestCommit}).catch(()=>false)){
+   currentCommit=info.latestCommit;info={...info,currentCommit,available:false,unknownVersion:false};
+  }
+  const baseline=!!currentCommit&&await currentUpdateBaseline();
+  const canRestart=!!managedByLauncher()&&baseline;
+  lastUpdateCheck={sha:info.latestCommit,at:Date.now(),canRestart};
+  return res.json({...info,canRestart,reason:canRestart?'Managed installation ready for in-place restart.':!currentCommit?'Unrecorded source version. One verified staged installation is required before in-place updates.':!baseline?'Managed source changed or could not be verified. In-place update refused to protect custom files.':'Start the studio using setup.bat or start-studio.bat for automatic restart.'});
+ }catch{return res.status(502).json({error:'Could not check the official public repository. Retry later; no files changed.'});}
+});
+app.get('/api/update/status',async(req,res)=>{
+ if(!localUpdateRequest(req))return res.status(403).json({error:'Update is available only on the local studio.'});
+ try{const state=JSON.parse(await fs.readFile(path.join(__dirname,'data','update-result.json'),'utf8'));return res.json({commit:typeof state.commit==='string'&&/^[a-f0-9]{40}$/.test(state.commit)?state.commit:null,status:['success','rolled-back','failed'].includes(state.status)?state.status:'unknown'});}catch{return res.json({status:'unknown',commit:null});}
 });
 app.post('/api/update/stage',async(req,res)=>{
  if(!localUpdateRequest(req)||req.body?.approve!==true||!lastUpdateCheck||req.body?.commit!==lastUpdateCheck.sha||Date.now()-lastUpdateCheck.at>10*60_000)return res.status(400).json({error:'Check the latest update first and explicitly approve the exact commit.'});
  if(stagingUpdate)return res.status(409).json({error:'Update staging is already running.'});
  stagingUpdate=true;
  try{
+  const wantsRestart=req.body?.restart===true;
+  if(wantsRestart&&(!lastUpdateCheck.canRestart||!managedByLauncher()||!await currentUpdateBaseline()))return res.status(409).json({error:'In-place restart is unavailable. The current source may be modified or the studio was not started with its launcher. No files changed.'});
+  if(!wantsRestart&&req.body?.legacyFallback!==true)return res.status(400).json({error:'Explicitly approve the one-time staged installation if in-place update is unavailable.'});
   const markerPath=path.join(__dirname,'data','staged-update.json');
-  try{await fs.access(markerPath);return res.status(409).json({error:'An update is already staged. Close this launcher, run apply-staged-update.bat, or retain the old installation.'});}catch(err:any){if(err.code!=='ENOENT')throw err;}
+  try{await fs.access(markerPath);return res.status(409).json({error:'An update is already staged. No existing update or local files were replaced. See setup logs or use the documented recovery.'});}catch(err:any){if(err.code!=='ENOENT')throw err;}
   const result=await stageStudioUpdate({projectRoot:__dirname,commit:lastUpdateCheck.sha});
   const port=req.socket.localPort||PORT;
   await fs.mkdir(path.dirname(markerPath),{recursive:true});await fs.writeFile(markerPath,JSON.stringify({commit:result.commit,stageDir:result.stageDir,port})+'\n',{flag:'wx',mode:0o600});
-  return res.json({ready:true,commit:result.commit,message:'Verified and staged. Download a draft backup, close the running launcher, then double-click apply-staged-update.bat. The original folder and browser origin are retained.'});
+  if(wantsRestart){
+   // Send only an immutable commit to the supervising parent; it independently verifies the marker and stage.
+   res.once('finish',()=>{try{process.send?.({type:'brief-update-ready',commit:result.commit});}catch{}});
+   return res.json({ready:true,restart:true,commit:result.commit,message:'Verified. The launcher will safely restart this installation on the same port.'});
+  }
+  return res.json({ready:true,restart:false,commit:result.commit,message:'One-time migration staged. Download a draft backup, close the running launcher, then double-click apply-staged-update.bat. Future managed updates can restart in place.'});
  }catch{return res.status(502).json({error:'Update staging did not complete. The original installation is unchanged. Retry after checking connectivity and disk space.'});}
  finally{stagingUpdate=false;}
 });
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  let updatePending=false;try{await fs.access(path.join(__dirname,'.studio-update.lock'));updatePending=true;}catch{}
   res.json({
     status: 'ok',
     studio:studioIdentity,
+    ...(process.env.BRIEF_UPDATE_NONCE?{updateNonce:process.env.BRIEF_UPDATE_NONCE}:{}),
+    commit:await readInstalledCommit(__dirname),
+    updatePending,
     hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
     defaultProvider: resolveActiveProvider(),
     webSurferReady: true,
@@ -4016,6 +4043,7 @@ async function startServer() {
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+  if(managedByLauncher())process.on('message',message=>{if(message&&typeof message==='object'&&(message as any).type==='brief-studio-shutdown')shutdown('managed update');});
 
   return server;
 }

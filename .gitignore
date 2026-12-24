@@ -17,3 +17,5 @@ coverage/
 /.studio-version.json
 /.studio-update-manifest.json
 /.studio-update-failed
+/.studio-update.lock
+/.studio-update-recovery/
