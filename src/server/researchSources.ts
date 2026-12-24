@@ -1,3 +1,4 @@
+import {evidenceQuality,type EvidenceQuality} from './researchQuality';
 import type { CrawledWebPage, WebSearchResult } from './webSurfer';
 import { validatePublicHttpUrl } from './urlSafety';
 
@@ -52,7 +53,7 @@ export function selectPassages(content: string, topic: string, budget: number): 
   return selected.sort((a, b) => a.index - b.index).map(row => row.line).join('\n') || content.slice(0, budget);
 }
 
-export interface ResearchSource {
+export interface ResearchSource extends EvidenceQuality {
   title: string;
   uri: string;
   excerpt: string;
@@ -72,7 +73,7 @@ export function collectEvidence(pages: CrawledWebPage[], topic: string, budget =
     if (sources.has(url.href)) continue;
     const excerpt = selectPassages(p.content, topic, budget);
     if (excerpt.length < 60) continue;
-    sources.set(url.href, { title: (p.title || url.hostname).slice(0, 200), uri: url.href, excerpt });
+    sources.set(url.href, { title: (p.title || url.hostname).slice(0, 200), uri: url.href, excerpt,...evidenceQuality(url.href,p.publishedAt,p.retrievedAt) });
   }
   return [...sources.values()];
 }

@@ -1,3 +1,6 @@
+import {retailCatalogueLeads,extractRetailProductLinks} from './retailCatalogue';
+import {rssRobotsAllows} from './rssFeed';
+import {declaredPublicationDate} from './researchQuality';
 import {extractSourceImageLeads,type SourceImageLead} from './sourceImageLeads';
 import { rankSearchResults } from './researchSources';
 import { compactDiscoveryQuery, normalizeDiscoveryTopic, primaryCatalogLeads } from './discoveryQueries';
@@ -7,7 +10,7 @@ export interface WebSearchResult {
   title: string;
   url: string;
   snippet: string;
-  source: 'duckduckgo' | 'wikipedia' | 'searxng' | 'tavily' | 'gdelt' | 'primary_catalog' | 'user_url';
+  source: 'duckduckgo' | 'wikipedia' | 'searxng' | 'tavily' | 'gdelt' | 'primary_catalog' | 'retail_catalog' | 'user_url';
 }
 
 export interface CrawledWebPage {
@@ -21,6 +24,9 @@ export interface CrawledWebPage {
   diagnostic?: string;
   requestedUrl?: string;
   imageLeads?:SourceImageLead[];
+  publishedAt?:string;
+  retrievedAt?:string;
+  catalogueLinks?:Array<{title:string;url:string}>;
 }
 
 export interface DiscoverySession { stopped:Set<string>; diagnostics:SearchDiagnostic[] }
@@ -351,7 +357,7 @@ async function fetchWikipediaExtract(validUrl: URL): Promise<CrawledWebPage | nu
       snippet: cleanText.slice(0, 260),
       content: cleanText,
       wordCount: cleanText.split(/\s+/).filter(Boolean).length,
-      fetchedOk: true,
+      fetchedOk: true, retrievedAt:new Date().toISOString().slice(0,10),
     };
   } catch (error) { console.error('Error in webSurfer:', error);
     return null;
@@ -361,7 +367,7 @@ async function fetchWikipediaExtract(validUrl: URL): Promise<CrawledWebPage | nu
 /**
  * Safely fetches a single public web page with redirect validation and size caps.
  */
-export async function fetchPublicWebPage(rawUrl: string, fallbackTitle = '', fallbackSnippet = ''): Promise<CrawledWebPage> {
+export async function fetchPublicWebPage(rawUrl: string, fallbackTitle = '', fallbackSnippet = '', retailTopic?:string): Promise<CrawledWebPage> {
   const validUrl = validatePublicHttpUrl(rawUrl);
 
   // Fast, reliable path for Wikipedia articles via official MediaWiki extract API
@@ -374,10 +380,20 @@ export async function fetchPublicWebPage(rawUrl: string, fallbackTitle = '', fal
     const signal = AbortSignal.timeout(9000);
     let current = validUrl;
     let res: Response;
+    let robotsPolicy:string|undefined;
+    if(retailTopic){
+      // No alternate endpoint, credential or challenge handling for these sites.
+      const robots=await fetch(new URL('/robots.txt',validUrl.origin).href,{headers:{'User-Agent':'BriefToPage','Accept':'text/plain'},redirect:'manual',signal});
+      if(robots.status===200&&/^text\/plain(?:;|$)/i.test(robots.headers.get('content-type')||'')){
+        const length=Number(robots.headers.get('content-length')||0);if(length>128000)throw Error('Robots policy too large');
+        const reader=robots.body?.getReader();if(!reader)throw Error('Robots policy unavailable');const decoder=new TextDecoder();let body='',received=0;try{for(;;){const {done,value}=await reader.read();if(done)break;received+=value.byteLength;if(received>128000)throw Error('Robots policy too large');body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}finally{await reader.cancel().catch(()=>{});}robotsPolicy=body;
+      }else if(![404,410].includes(robots.status)){await robots.body?.cancel().catch(()=>{});throw Error('Publisher robots policy unavailable or declined access');}
+      if(robotsPolicy!==undefined&&!rssRobotsAllows(robotsPolicy,current.pathname+current.search))throw Error('Publisher robots policy disallows catalogue path');
+    }
     for (let hops = 0; ; hops++) {
       res = await fetch(current.href, {
         headers: {
-          'User-Agent': USER_AGENT,
+          'User-Agent': retailTopic?'BriefToPage':USER_AGENT,
           Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9',
           'Accept-Language': 'en-US,en;q=0.9',
         },
@@ -389,6 +405,7 @@ export async function fetchPublicWebPage(rawUrl: string, fallbackTitle = '', fal
       await res.body?.cancel().catch(() => {});
       if (!location || hops >= 4) throw new Error('Invalid or excessive redirects');
       current = validatePublicHttpUrl(new URL(location, current).href);
+      if(retailTopic&&(current.origin!==validUrl.origin||robotsPolicy!==undefined&&!rssRobotsAllows(robotsPolicy,current.pathname+current.search)))throw Error('Catalogue redirect outside permitted public path');
     }
 
     if (!res.ok) {
@@ -449,6 +466,7 @@ export async function fetchPublicWebPage(rawUrl: string, fallbackTitle = '', fal
       content,
       wordCount: content.split(/\s+/).filter(Boolean).length,
       imageLeads:readable?extractSourceImageLeads({title:extracted.title||fallbackTitle||current.hostname,uri:current.href},extracted.title||fallbackTitle||current.hostname,{url:current.href,html}):[],
+      ...(readable?{publishedAt:declaredPublicationDate(html),retrievedAt:new Date().toISOString().slice(0,10),...(retailTopic?{catalogueLinks:extractRetailProductLinks(html,current.href,retailTopic)}:{})}:{}),
       fetchedOk: readable, requestedUrl:validUrl.href, diagnostic: blocked ? 'Access challenge; page not read' : readable ? 'Readable text retrieved' : 'Not enough visible text (page may require JavaScript)',
     };
   } catch (error) {
@@ -459,7 +477,7 @@ export async function fetchPublicWebPage(rawUrl: string, fallbackTitle = '', fal
       snippet: fallbackSnippet,
       content: fallbackSnippet,
       wordCount: fallbackSnippet.split(/\s+/).filter(Boolean).length,
-      fetchedOk: false, requestedUrl:validUrl.href, diagnostic:error instanceof Error && /redirect|private|local network/i.test(error.message) ? 'Unsafe or excessive redirect; not followed' : error instanceof Error && /timeout|abort/i.test(error.name) ? 'Page request timed out' : 'Network request failed',
+      fetchedOk: false, requestedUrl:validUrl.href, diagnostic:error instanceof Error&&/robots policy/i.test(error.message)?'Publisher robots policy unavailable or disallows path; not read':error instanceof Error && /redirect|private|local network/i.test(error.message) ? 'Unsafe or excessive redirect; not followed' : error instanceof Error && /timeout|abort/i.test(error.name) ? 'Page request timed out' : 'Network request failed',
     };
   }
 }
@@ -489,7 +507,7 @@ export interface MultiQuerySurfReport extends WebSurfReport {
  */
 export async function surfWebMultiQuery(
   queries: string[],
-  options: { maxPages?: number; referenceUrls?: string[]; topic?: string; session?:DiscoverySession; skipOpenFallback?:boolean; publicOnly?:boolean } = {}
+  options: { maxPages?: number; referenceUrls?: string[]; topic?: string; session?:DiscoverySession; skipOpenFallback?:boolean; publicOnly?:boolean; region?:string } = {}
 ): Promise<MultiQuerySurfReport> {
   const cleanQueries = Array.from(
     new Set(
@@ -551,6 +569,10 @@ export async function surfWebMultiQuery(
       await add('primary_catalog',topic,async()=>providerResult(catalogue.map(c=>({...c,source:'primary_catalog',snippet:'Current manufacturer catalogue; no future availability assertion.'})),'Scoped official manufacturer URL leads; verify current content and dates'));
     }
   }
+  const retail=!options.skipOpenFallback?retailCatalogueLeads(topic,options.region):[];
+  if(retail.length){
+    await add('retail_catalog',topic,async()=>providerResult(retail.map(c=>({...c,source:'retail_catalog',snippet:'India public retailer catalogue for headphones; listing leads only, no price verification.'})),retail.some(c=>c.marketAssumption)?'Bare budget: India/INR catalogue leads as a disclosed working assumption; verify actual market and price.':'Scoped documented India retailer catalogue leads; verify content and prices.'));
+  }
   const relevantCandidateCount=rankedCount();
   browseLog.push(`Found ${allResults.length} unique candidates; ${relevantCandidateCount} matched topic terms before reading. ${allResults.length-relevantCandidateCount} excluded.`);
 
@@ -571,9 +593,11 @@ export async function surfWebMultiQuery(
   }
 
   const ranked = rankSearchResults(topic, allResults);
+  const directCatalogue=ranked.filter(r=>r.source==='retail_catalog').slice(0,2);
+  const prioritized=[...directCatalogue,...ranked.filter(r=>!directCatalogue.some(d=>d.url===r.url))];
   const toCrawl: WebSearchResult[] = [];
   const seenCrawl = new Set<string>();
-  for (const item of [...userEntries, ...ranked]) {
+  for (const item of [...userEntries, ...prioritized]) {
     if (!seenCrawl.has(item.url)) {
       seenCrawl.add(item.url);
       toCrawl.push(item);
@@ -583,9 +607,18 @@ export async function surfWebMultiQuery(
 
   // Open & read each selected web page in parallel
   const attempts = await Promise.allSettled(
-    toCrawl.map((item) => fetchPublicWebPage(item.url, item.title, item.snippet))
+    toCrawl.map((item) => fetchPublicWebPage(item.url, item.title, item.snippet,item.source==='retail_catalog'?topic:undefined))
   );
   const pages = attempts.flatMap(attempt => attempt.status === 'fulfilled' ? [attempt.value] : []);
+  const related=pages.filter(p=>p.fetchedOk).flatMap(p=>p.catalogueLinks||[]);
+  const productLeads=[...new Map(related.filter(p=>!seenCrawl.has(p.url)).map(p=>[p.url,p])).values()].slice(0,4);
+  if(retail.length){
+    diagnostics.push({provider:'retail_catalog_read',query:topic,status:productLeads.length?'results':pages.some(p=>retail.some(r=>r.url===p.requestedUrl)&&p.fetchedOk)?'empty':'unavailable',count:productLeads.length,detail:productLeads.length?'Exact product URLs extracted from readable public catalogue anchors; attempting full product pages.':'No readable catalogue product links; no model-generated URLs or price/availability claims.'});
+    browseLog.push('Retail catalogue: '+productLeads.length+' actual product page links retained (not verified details).');
+    const reads=await Promise.allSettled(productLeads.map(item=>fetchPublicWebPage(item.url,item.title,'Observed public catalogue link',topic)));
+    pages.push(...reads.flatMap(r=>r.status==='fulfilled'?[r.value]:[]));
+    allResults.push(...productLeads.map(p=>({...p,snippet:'Observed public catalogue product link; price not verified.',source:'retail_catalog' as const})));
+  }
 
   for (const p of pages) browseLog.push(`${p.requestedUrl || p.url}: ${p.diagnostic || (p.fetchedOk ? 'Readable text retrieved' : 'Page unavailable')}`);
   const okCount = pages.filter((p) => p.fetchedOk).length;
@@ -601,7 +634,7 @@ export async function surfWebMultiQuery(
     query: primaryQuery,
     queriesExecuted: cleanQueries,
     browseLog,
-    results: allResults.slice(0, 12),
+    results: [...new Map([...allResults.filter(r=>r.source==='retail_catalog'&&productLeads.some(p=>p.url===r.url)),...allResults].map(r=>[r.url,r])).values()].slice(0,12),
     pages,
     sources: Array.from(sourcesMap.values()).slice(0, 12),
     searchDiagnostics:diagnostics,candidateCount:allResults.length,relevantCandidateCount,

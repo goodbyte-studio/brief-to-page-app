@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { ArticleData } from '../types';
 import { slugify } from '../utils/markdown';
+import { countArticleWords } from '../utils/articleQuality';
 
 export interface SeoScoreDetails {
   totalScore: number;
@@ -285,6 +286,7 @@ export const SeoContentScoreWidget: React.FC<SeoContentScoreWidgetProps> = ({
   const [keywordInput, setKeywordInput] = useState(article.primaryKeyword || '');
 
   const data = useMemo(() => evaluateSeoContentScore(article), [article]);
+  const hasDraft = countArticleWords(article)>0;
 
   const handleSaveKeyword = (e: React.FormEvent) => {
     e.preventDefault();
@@ -304,13 +306,13 @@ export const SeoContentScoreWidget: React.FC<SeoContentScoreWidgetProps> = ({
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
             className="flex items-center gap-1.5 h-7 px-2.5 bg-[#f8fafc] hover:bg-[#f1f3f4] border border-[#dadce0] rounded-lg transition-colors cursor-pointer"
-            title="Toggle real-time SEO checklist"
+            title="Toggle local editorial SEO rubric (not search rank)" aria-expanded={isExpanded}
           >
-            <span className="font-semibold text-[#202124]">SEO</span>
+            <span className="font-semibold text-[#202124]">SEO rubric</span>
             <span
               className={`font-mono font-semibold px-1.5 py-0.5 rounded text-[11px] tabular-nums border ${data.gradeBg} ${data.gradeColor}`}
             >
-              {data.totalScore}/100 ({data.grade})
+              {hasDraft ? `${data.totalScore}/100 (${data.grade})` : 'Not assessed'}
             </span>
             {isExpanded ? (
               <ChevronUp className="w-3.5 h-3.5 text-[#5f6368]" />

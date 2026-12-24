@@ -933,6 +933,8 @@ export default function App() {
 
       <Header
         activeTab={activeTab}
+        studioSubTab={studioSubTab}
+        onOpenStudio={view=>{setStudioSubTab(view);setActiveTab('studio')}}
         onOpenDrafts={() => setIsDraftsModalOpen(true)}
         draftCount={savedDrafts.length}
         onChangeTab={setActiveTab}
@@ -1247,7 +1249,7 @@ export default function App() {
               </form>
             )}
 
-            {currentArticle.sections.length>0&&<div className="rounded-xl border bg-white px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">Article images</p><p className="text-xs text-gray-600">{candidatePlans[currentArticle.id]?.status==='searching'?'Searching reusable visual sources…':currentArticle.mediaSearchSummary?currentArticle.mediaSearchSummary.status==='unavailable'?'Image search unavailable — retry when ready.':((currentArticle.pendingArticleMedia?.items.length||0)+(currentArticle.pendingSourceImage?1:0))+' awaiting approval · '+currentArticle.mediaSearchSummary.reviewable+' reviewable slots · '+currentArticle.mediaSearchSummary.unfilled+' without matches.':'No recorded image search yet. Search automatically using this article.'}</p></div><button disabled={candidatePlans[currentArticle.id]?.status==='searching'} type="button" onClick={()=>void requestMediaPlan(currentArticle)} className="rounded border px-3 py-2 text-xs">Search article images</button></div>}
+            {currentArticle.sections.length>0&&<div id="article-image-review" className="rounded-xl border bg-white px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">Article images</p><p className="text-xs text-gray-600">{candidatePlans[currentArticle.id]?.status==='searching'?'Searching reusable visual sources…':currentArticle.mediaSearchSummary?currentArticle.mediaSearchSummary.status==='unavailable'?'Image search unavailable — retry when ready.':((currentArticle.pendingArticleMedia?.items.length||0)+(currentArticle.pendingSourceImage?1:0))+' awaiting approval · '+currentArticle.mediaSearchSummary.reviewable+' reviewable slots · '+currentArticle.mediaSearchSummary.unfilled+' without matches.':'No recorded image search yet. Search automatically using this article.'}</p></div><button disabled={candidatePlans[currentArticle.id]?.status==='searching'} type="button" onClick={()=>void requestMediaPlan(currentArticle)} className="rounded border px-3 py-2 text-xs">Search article images</button></div>}
             {sourcePreviewAllowed(currentArticle,currentArticle.pendingSourceImage)&&<PendingSourceImageReview lead={currentArticle.pendingSourceImage} onRemove={()=>replaceCurrentArticle(prev=>({...prev,pendingSourceImage:undefined,rejectedSourceImageUrls:[...(prev.rejectedSourceImageUrls||[]),prev.pendingSourceImage!.imageUrl].slice(-24)}))} onApprove={(author,permission,alt)=>{try{const active=currentArticleRef.current,lead=active.pendingSourceImage;if(!sourcePreviewAllowed(active,lead))throw Error('Source image changed. Refresh suggestions.');const credit=createManualMediaCredit(author,permission,lead.sourceUrl);replaceCurrentArticle(prev=>({...prev,pendingSourceImage:undefined,featuredImageUrl:lead.imageUrl,featuredImageAlt:alt.trim(),featuredImageCaption:'Source illustration — '+lead.title+' (visual subject reviewed by editor)',featuredImageCredit:credit}));showToast('Authorized source illustration added to HTML export');}catch(e:any){showToast(e?.message||'Could not approve image');}}}/>}
             {currentArticle.pendingArticleMedia&&<PendingMediaReview article={currentArticle} onApprove={(itemId)=>{try{const article=currentArticleRef.current;const result=approvePendingMedia(article,article.pendingArticleMedia!,itemId,true);replaceCurrentArticle(()=>({...result.article,pendingArticleMedia:result.pending,...(result.article.featuredImageUrl?{pendingSourceImage:undefined}:{})}));showToast('Reviewed image added with credit');}catch(e:any){showToast(e?.message||'Image review could not be saved');}}} onReject={(itemId)=>replaceCurrentArticle(article=>({...article,pendingArticleMedia:rejectPendingMedia(article.pendingArticleMedia!,itemId)}))}/>}
             {candidatePlans[currentArticle.id]&&<MediaCandidateReview key={currentArticle.id} article={currentArticle} state={candidatePlans[currentArticle.id]} onRefresh={()=>void requestMediaPlan(currentArticle)} onPreviewSource={lead=>{try{const active=currentArticleRef.current;const plan=candidatePlans[active.id]?.plan;if(!plan?.sourceLeads?.some(item=>item.imageUrl===lead.imageUrl&&item.sourceUrl===lead.sourceUrl)||!sourcePreviewAllowed(active,lead))throw Error('Source or draft changed; refresh image suggestions.');replaceCurrentArticle(prev=>({...prev,pendingSourceImage:lead}));showToast('Source image shown in draft preview only');}catch(e:any){showToast(e?.message||'Image could not be previewed');}}} onApply={(slot,url,approved)=>{try{const plan=candidatePlans[currentArticle.id]?.plan;if(!plan)return;const next=applyReviewedMedia(currentArticleRef.current,plan,slot,url,approved);replaceCurrentArticle(()=>next);showToast('Reviewed image added with credit');}catch(e:any){showToast(e?.message||'Image could not be added');}}}/>}
@@ -1330,44 +1332,16 @@ export default function App() {
 
         {activeTab === 'studio' && (
           <div className="w-full">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 flex items-center justify-between gap-3">
-              <div className="inline-flex bg-[#f1f3f4] p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setStudioSubTab('seo')}
-                  className={`h-9 px-4 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors cursor-pointer ${
-                    studioSubTab === 'seo'
-                      ? 'bg-white text-[#1a73e8] shadow-2xs font-semibold'
-                      : 'text-[#5f6368] hover:text-[#202124]'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>SEO &amp; GEO Audit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStudioSubTab('themes')}
-                  className={`h-9 px-4 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors cursor-pointer ${
-                    studioSubTab === 'themes'
-                      ? 'bg-white text-[#1a73e8] shadow-2xs font-semibold'
-                      : 'text-[#5f6368] hover:text-[#202124]'
-                  }`}
-                >
-                  <Palette className="w-4 h-4" />
-                  <span>Article Themes ({allThemes.length})</span>
-                </button>
-              </div>
-              <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#5f6368]">
-                <Feather className="w-3.5 h-3.5 text-[#1a73e8]" />
-                <span>Skill: <strong className="text-[#202124]">{activeSkill.name}</strong></span>
-              </div>
-            </div>
-
             {studioSubTab === 'seo' ? (
               <SeoAuditWorkspace
                 article={currentArticle}
                 aiConfig={aiConfig}
                 onUpdateArticle={handleUpdateArticle}
+                onOpenReviewControl={target=>{
+                  if(target==='themes'){setStudioSubTab('themes');setActiveTab('studio');return;}
+                  setEditorLayout(target==='mobile'?'preview':'write');if(target==='mobile')setPreviewMode('mobile');setActiveTab('editor');
+                  if(target==='media')setTimeout(()=>document.getElementById('article-image-review')?.scrollIntoView({block:'start'}),150);
+                }}
                 onAutoWriteTopic={(topic) => {
                   setPrefillTopic(topic);
                   setActiveTab('auto');

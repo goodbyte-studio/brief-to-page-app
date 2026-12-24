@@ -294,3 +294,5 @@
  .studio-navigation button svg { display:none; }
  .studio-header .studio-navigation button span { min-width:0; }
 }
+@media(max-width:600px) { .studio-header .studio-navigation { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+#article-image-review { scroll-margin-top: 8rem; }

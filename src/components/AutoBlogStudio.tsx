@@ -61,6 +61,7 @@ export interface AutoBlogResearchDossier {
   detectedLabel: string;
   editorialIntent?: ArticleData['editorialIntent'];
   referenceReview?: Array<{url:string;status:string}>;
+  evidenceCoverage?: ReturnType<typeof import("../server/researchQuality").describeEvidenceCoverage>;
   detectionReason: string;
   includesProducts: boolean;
   primaryKeyword: string;
@@ -869,6 +870,7 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
             </div>
           </div>
 
+          {research?.evidenceCoverage&&<section className="rounded-xl border border-[#cdd4ca] bg-[#fffdf7] p-4 text-sm"><h3 className="font-semibold">Evidence coverage</h3><p className="compose-hint">{research.evidenceCoverage.summary}</p>{research.evidenceCoverage.cautions.map((note,i)=><p key={i} className="compose-hint">• {note}</p>)}{research.evidenceCoverage.differingValues.length>0&&<details className="mt-2 text-xs"><summary>Review differing measurements</summary>{research.evidenceCoverage.differingValues.map(flag=><p key={flag.measure}>{flag.measure}: {flag.values.map(v=>"Source "+v.sourceId+" reports "+v.value).join("; ")}. Verify exact variant and conditions.</p>)}</details>}</section>}
           {researchFallback&&<p className="compose-hint" role="status">AI research synthesis did not finish. The readable source evidence was retained as a fallback brief; conclusions still require review.</p>}
           {partialWarning&&<p className="compose-hint" role="status">{partialWarning}</p>}
           {research?.editorialIntent && <section className="compose-intent"><h3>Editorial plan</h3><p>Original idea: {research.editorialIntent.originalTopic || research.topic}</p><p><strong>{research.editorialIntent.workingTitle || research.topic}</strong> <span>{research.editorialIntent.titleSource==='ai'?'AI refined title':research.editorialIntent.titleSource==='manual'?'Manual title':'Original title retained'}</span></p><p><strong>{research.detectedLabel}</strong> <span>{research.editorialIntent.formatSource==='fallback'?'Local fallback':research.editorialIntent.formatSource==='ai'?'AI-selected':'Manual override'}</span></p><p><strong>{research.editorialIntent.styleLabel}</strong> <span>{research.editorialIntent.styleSource==='fallback'?'Local fallback':research.editorialIntent.styleSource==='ai'?'AI-selected':'Manual override'}</span></p><p className="compose-hint">The plan determines the structure and voice, not factual claims.</p></section>}

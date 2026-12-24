@@ -8,12 +8,15 @@ import {
   Download,
   UploadCloud,
   Cpu,
+  Palette,
 } from 'lucide-react';
 
 export type MainWorkspaceTab = 'auto' | 'editor' | 'studio' | 'ai';
 
 interface HeaderProps {
   activeTab: MainWorkspaceTab;
+  studioSubTab: 'seo' | 'themes';
+  onOpenStudio: (view: 'seo' | 'themes') => void;
   onChangeTab: (tab: MainWorkspaceTab) => void;
   onDownloadHtml: () => void;
   onOpenDrafts: () => void;
@@ -23,6 +26,8 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
+  studioSubTab,
+  onOpenStudio,
   onChangeTab,
   onDownloadHtml,
   onOpenDrafts,
@@ -30,13 +35,14 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenPublishModal,
 }) => {
   const tabs: Array<{
-    id: MainWorkspaceTab;
+    id: MainWorkspaceTab | 'seo' | 'themes';
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'auto', label: 'Write', icon: Sparkles },
     { id: 'editor', label: 'Editor', icon: FileEdit },
-    { id: 'studio', label: 'SEO & Themes', icon: ShieldCheck },
+    { id: 'seo', label: 'SEO & GEO', icon: ShieldCheck },
+    { id: 'themes', label: 'Themes', icon: Palette },
     { id: 'ai', label: 'AI & Research', icon: Cpu },
   ];
 
@@ -61,12 +67,13 @@ export const Header: React.FC<HeaderProps> = ({
         <nav aria-label="Main workspace views" className="studio-navigation order-3 md:order-none flex items-center justify-between md:justify-start gap-1 overflow-x-auto no-scrollbar w-full md:w-auto min-w-0">
           {tabs.map((tab) => {
             const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
+            const studioView = tab.id === 'seo' || tab.id === 'themes' ? tab.id : undefined;
+            const isActive = studioView ? activeTab === 'studio' && studioSubTab === studioView : activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => onChangeTab(tab.id)}
+                onClick={() => { if (tab.id === 'seo' || tab.id === 'themes') onOpenStudio(tab.id); else onChangeTab(tab.id); }}
                 aria-current={isActive ? "page" : undefined}
                 className={`h-9 px-2 md:px-3 rounded-lg text-xs md:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive

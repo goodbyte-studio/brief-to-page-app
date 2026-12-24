@@ -105,7 +105,7 @@ export interface ArticleData {
   id: string;
   themeId?: string;
   editorialIntent?: { format: string; styleId: string; styleLabel: string; formatSource: 'manual'|'ai'|'fallback'; styleSource: 'manual'|'ai'|'fallback'; originalTopic?:string; workingTitle?:string; titleSource?:'manual'|'ai'|'fallback'; targetWords?:number; lengthSource?:'manual'|'ai'|'fallback' };
-  researchEvidence?: {topic:string;sources:Array<{title:string;uri:string;excerpt:string}>;sourceImageLeads?:import("./server/sourceImageLeads").SourceImageLead[]};
+  researchEvidence?: {topic:string;sources:Array<{title:string;uri:string;excerpt:string;role?:import("./server/researchQuality").EvidenceRole;publishedAt?:string;retrievedAt?:string}>;sourceImageLeads?:import("./server/sourceImageLeads").SourceImageLead[]};
   sources?: Array<{ title: string; uri: string }>;
   researchReview?: { warning?:string; references:Array<{url:string;status:string}> };
   title: string;

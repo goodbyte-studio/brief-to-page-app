@@ -28,7 +28,8 @@ import {
 } from '../utils/seoSuite';
 import { triggerFileDownload } from '../utils/htmlImporter';
 import { slugify } from '../utils/markdown';
-import { localPublicationReview } from '../utils/publicationExtras';
+import { ArticleAuditPanel } from './ArticleAuditPanel';
+import { buildSeoReadiness, safeAuditAction, type ReviewControl } from '../utils/seoReviewUi';
 import { type ClientAiConfig, toServerAiPayload } from '../utils/localAiConfig';
 
 interface SeoAuditWorkspaceProps {
@@ -36,6 +37,7 @@ interface SeoAuditWorkspaceProps {
   aiConfig?: ClientAiConfig;
   onUpdateArticle: (updates: Partial<ArticleData>, toastMsg?: string) => void;
   onAutoWriteTopic: (topic: string) => void;
+  onOpenReviewControl?: (target: ReviewControl) => void;
 }
 
 type AuditSubTab = 'audit' | 'clusters' | 'geo' | 'schema';
@@ -55,6 +57,7 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
   aiConfig,
   onUpdateArticle,
   onAutoWriteTopic,
+  onOpenReviewControl,
 }) => {
   const [subTab, setSubTab] = useState<AuditSubTab>('audit');
 
@@ -65,7 +68,7 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
   const [isAuditing, setIsAuditing] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [auditReport, setAuditReport] = useState<SeoAuditReport | null>(null);
-  const [appliedFixes, setAppliedFixes] = useState<Record<string, boolean>>({});
+  const [auditSnapshot, setAuditSnapshot] = useState<string | null>(null);
 
   // Topic clusters state
   const [clusterNiche, setClusterNiche] = useState(article.primaryKeyword || article.category || '');
@@ -77,6 +80,7 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
   const [isOptimizingGeo, setIsOptimizingGeo] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [geoResult, setGeoResult] = useState<GeoOptimizationResult | null>(null);
+  const [geoSnapshot,setGeoSnapshot]=useState<string|null>(null);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -85,13 +89,23 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
     setAuditKeyword(article.primaryKeyword || '');
     setClusterNiche(article.primaryKeyword || article.category || '');
     setAuditReport(null);
-    setAppliedFixes({});
+    setAuditSnapshot(null);
     setGeoResult(null);
+    setGeoSnapshot(null);
   }, [article.id]);
 
   const draftMetrics = useMemo(() => extractArticleMetrics(article), [article]);
   const schemaReport = useMemo(() => buildAndValidateArticleSchema(article), [article]);
   const defaultLlmsTxt = useMemo(() => buildLlmsTxt(article), [article]);
+  const readiness = useMemo(() => buildSeoReadiness(article), [article]);
+  const currentAuditSnapshot = useMemo(() => JSON.stringify(auditMode==='draft'
+    ? {mode:auditMode,article,keyword:auditKeyword.trim()}
+    : {mode:auditMode,url:auditUrl.trim(),keyword:auditKeyword.trim()}),
+    [article,auditMode,auditKeyword,auditUrl]);
+  const staleAudit = auditReport !== null && auditSnapshot !== currentAuditSnapshot;
+  const geoArticleSnapshot=useMemo(()=>JSON.stringify(article),[article]);
+  const staleGeo=Boolean(geoResult && geoSnapshot!==geoArticleSnapshot);
+
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -108,9 +122,15 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
       setAuditError('Enter a public webpage URL starting with https://');
       return;
     }
+    if (auditMode === 'draft' && !readiness.hasDraft) {
+      setAuditError('Write or open an article with content before running a draft audit.');
+      return;
+    }
+    const requestedSnapshot=currentAuditSnapshot;
+    setAuditReport(null);
     setIsAuditing(true);
     setAuditError(null);
-    setAppliedFixes({});
+    setAuditSnapshot(null);
     try {
       const res = await fetch('/api/seo-suite/audit', {
         method: 'POST',
@@ -127,6 +147,7 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'SEO audit failed.');
       setAuditReport(data.report);
+      setAuditSnapshot(requestedSnapshot);
     } catch (err: any) {
       setAuditError(err.message || 'SEO audit failed.');
     } finally {
@@ -135,54 +156,9 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
   };
 
   const handleApplyFix = (item: SeoActionItem) => {
-    const payload = item.fixPayload || {};
-    if (item.fixType === 'optimize_meta') {
-      onUpdateArticle(
-        {
-          ...(payload.title ? { title: payload.title } : {}),
-          ...(payload.description ? { description: payload.description } : {}),
-          ...(payload.slug ? { slug: slugify(payload.slug) } : {}),
-          ...(payload.primaryKeyword ? { primaryKeyword: payload.primaryKeyword } : {}),
-        },
-        `Applied fix: ${item.title}`
-      );
-    } else if (item.fixType === 'enable_toc') {
-      onUpdateArticle({ showTableOfContents: true }, 'Enabled Table of Contents');
-    } else if (item.fixType === 'enable_disclosure') {
-      onUpdateArticle({ affiliateDisclosure: true }, 'Enabled affiliate disclosure');
-    } else if (item.fixType === 'insert_keywords') {
-      const merged = Array.from(
-        new Set([...(article.secondaryKeywords || []), ...(payload.secondaryKeywords || auditReport?.missingSemanticTerms || [])])
-      );
-      onUpdateArticle({ secondaryKeywords: merged }, 'Added missing semantic keywords');
-    } else if (item.fixType === 'add_geo_summary') {
-      const sec = payload.section || {
-        id: `geo_sum_${Date.now()}`,
-        type: 'key_takeaways' as const,
-        heading: 'Quick Answer & Key Takeaways',
-        takeaways: [
-          article.description || `Core guidance for ${article.primaryKeyword || article.title}.`,
-          'Compare real specs, durability, and price-to-value before deciding.',
-          'Review the FAQ section below for quick answers to common buyer questions.',
-        ],
-      };
-      onUpdateArticle({ sections: [sec, ...article.sections] }, 'Added Direct Answer block');
-    } else if (item.fixType === 'add_faq') {
-      const sec = payload.section || {
-        id: `seo_faq_${Date.now()}`,
-        type: 'faq' as const,
-        heading: 'Frequently Asked Questions',
-        faqItems: [
-          {
-            id: `faq_${Date.now()}_1`,
-            question: `What matters most when choosing ${article.primaryKeyword || article.title}?`,
-            answer: 'Focus on build quality, daily ergonomics, verified specs, and honest trade-offs rather than headline marketing claims.',
-          },
-        ],
-      };
-      onUpdateArticle({ sections: [...article.sections, sec] }, 'Added FAQ section');
-    }
-    setAppliedFixes((prev) => ({ ...prev, [item.id]: true }));
+    if (staleAudit || auditReport?.targetType !== 'draft' || auditMode !== 'draft') return;
+    const update=safeAuditAction(item,article);
+    if(update)onUpdateArticle(update, 'Applied safe fix: '+item.title);
   };
 
   const handleExportAuditReport = () => {
@@ -244,6 +220,9 @@ ${auditReport.actionPlan
   };
 
   const handleRunGeo = async () => {
+    if(!readiness.hasDraft){setGeoError('Write or open an article before analyzing AI citation readiness.');return;}
+    const requestedSnapshot=geoArticleSnapshot;
+    setGeoResult(null);
     setIsOptimizingGeo(true);
     setGeoError(null);
     try {
@@ -258,6 +237,7 @@ ${auditReport.actionPlan
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'GEO analysis failed.');
       setGeoResult(data.result);
+      setGeoSnapshot(requestedSnapshot);
     } catch (err: any) {
       setGeoError(err.message || 'GEO analysis failed.');
     } finally {
@@ -265,23 +245,17 @@ ${auditReport.actionPlan
     }
   };
 
-  const localReview=localPublicationReview(article);
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <section className="bg-white border rounded-xl p-5 space-y-3">
-        <div className="flex flex-wrap gap-3 items-center justify-between"><div><h2 className="font-semibold text-base">Local publication readiness</h2><p className="text-xs text-gray-600 mt-1">Checks the current draft without calling AI. This is not a ranking, traffic forecast, or advertising approval.</p></div><button type="button" onClick={()=>{if(Object.keys(localReview.updates).length)onUpdateArticle(localReview.updates,'Applied safe local SEO fixes');}} disabled={!Object.keys(localReview.updates).length} className="px-4 h-9 bg-blue-600 text-white rounded-lg text-xs font-semibold disabled:opacity-40">Apply safe SEO fixes ({Object.keys(localReview.updates).length})</button></div>
-        <div className="grid sm:grid-cols-2 gap-2">{localReview.checks.map(check=><div key={check.label} className="border rounded-lg p-2 text-xs"><span className={check.ok?'font-medium text-green-700':'font-medium text-amber-700'}>{check.ok?'Ready: ':'Review: '}{check.label}</span><p className="text-gray-600 mt-1">{check.detail}</p></div>)}</div>
-        <p className="text-xs text-gray-500">Safe fixes only fill missing metadata, add a disclosure when actual affiliate links are detected, or calculate reading time. Existing titles, slugs and article text remain unchanged.</p>
-      </section>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 min-w-0">
       {/* Page Title & Clean Sub-Navigation */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#e5e7eb] pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#202124]">SEO &amp; AI Search Audit</h1>
+          <h1 className="text-2xl font-bold text-[#202124]">SEO &amp; GEO</h1>
           <p className="text-sm text-[#5f6368] mt-1">
-            Audit your active draft or any live URL, plan topic clusters, and inspect Schema &amp; AI Overview readiness.
+            Review a draft or public webpage, plan topic clusters, and assess structured data and AI search readiness.
           </p>
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto">
+        <div role="navigation" aria-label="SEO tools" className="flex flex-wrap items-center gap-1">
           {[
             { id: 'audit' as AuditSubTab, label: 'SEO Audit', icon: ShieldCheck },
             { id: 'clusters' as AuditSubTab, label: 'Topic Clusters', icon: GitBranch },
@@ -295,6 +269,7 @@ ${auditReport.actionPlan
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
+                aria-current={active ? "page" : undefined}
                 className={`h-9 px-3.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#e8f0fe] text-[#1a73e8] font-semibold'
@@ -312,6 +287,7 @@ ${auditReport.actionPlan
       {/* SUB-TAB 1: SEO & GEO AUDIT */}
       {subTab === 'audit' && (
         <div className="space-y-6">
+          <ArticleAuditPanel compact={false} article={article} onApplyFix={updates=>onUpdateArticle(updates,'Applied safe local SEO fixes')} onOpenReviewControl={onOpenReviewControl}/>
           <div className="bg-white border border-[#e5e7eb] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex bg-[#f1f3f4] p-1 rounded-lg">
@@ -392,7 +368,7 @@ ${auditReport.actionPlan
                 <button
                   type="button"
                   onClick={handleRunAudit}
-                  disabled={isAuditing}
+                  disabled={isAuditing || (auditMode==='draft' && !readiness.hasDraft)}
                   className="w-full h-10 px-4 bg-[#1a73e8] hover:bg-[#1557b0] disabled:bg-[#dadce0] text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   {isAuditing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
@@ -401,6 +377,8 @@ ${auditReport.actionPlan
               </div>
             </div>
 
+            {auditMode==='draft' && !readiness.hasDraft && <p className="text-xs text-[#55645e]">No draft content yet. Open or create a draft, or switch to a public webpage URL.</p>}
+            <p className="text-xs text-[#55645e]">The report uses a local/editorial rubric. It does not measure current search rankings, traffic, or indexed status.</p>
             {auditError && (
               <p className="text-sm text-[#c5221f] bg-[#fce8e6] border border-[#f6aea9] px-3.5 py-2.5 rounded-lg">
                 {auditError}
@@ -410,6 +388,7 @@ ${auditReport.actionPlan
 
           {auditReport && (
             <div className="space-y-5">
+              {staleAudit && <p role="status" className="border rounded-md px-4 py-3 bg-amber-50 text-amber-900 text-sm">This report is for an earlier draft or input. Run Audit again before applying recommendations.</p>}
               {/* Score Overview */}
               <div className="bg-white border border-[#e5e7eb] rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-5">
@@ -417,12 +396,12 @@ ${auditReport.actionPlan
                     <span className="text-3xl font-bold font-mono tabular-nums text-[#1a73e8]">
                       {auditReport.overallScore}
                     </span>
-                    <span className="text-[11px] font-semibold text-[#174ea6]">Grade {auditReport.grade}</span>
+                    <span className="text-[11px] font-semibold text-[#174ea6]">Local rubric · {auditReport.grade}</span>
                   </div>
                   <div>
                     <h2 className="text-lg font-bold text-[#202124]">{auditReport.targetLabel}</h2>
                     <p className="text-xs text-[#5f6368] mt-1 font-mono tabular-nums">
-                      {auditReport.wordCount} words · Citability {auditReport.geoReadiness?.citabilityScore ?? 0}/100 · {auditReport.actionPlan.length} recommendations
+                      {auditReport.wordCount} words · Citability rubric {auditReport.geoReadiness?.citabilityScore ?? 'not assessed'}/100 · {auditReport.actionPlan.length} recommendations
                     </p>
                   </div>
                 </div>
@@ -463,7 +442,7 @@ ${auditReport.actionPlan
                             ? 'bg-[#f9ab00]'
                             : 'bg-[#d93025]'
                         }`}
-                        style={{ width: `${Math.max(4, Math.min(100, pillar.score))}%` }}
+                        style={{ width: `${Math.max(0, Math.min(100, pillar.score))}%` }}
                       />
                     </div>
                     <p className="text-xs text-[#5f6368] leading-relaxed">{pillar.summary}</p>
@@ -485,8 +464,10 @@ ${auditReport.actionPlan
                   <h3 className="text-base font-semibold text-[#202124]">Recommended Improvements</h3>
                   <div className="divide-y divide-[#f1f3f4]">
                     {auditReport.actionPlan.map((item) => {
-                      const canApply = auditMode === 'draft' && item.fixType && item.fixType !== 'manual';
-                      const isApplied = appliedFixes[item.id];
+                      const draftReport = auditReport.targetType==='draft' && auditMode==='draft';
+                      const canApply = draftReport && !staleAudit && Boolean(safeAuditAction(item,article));
+                      const reviewTarget = item.fixType==='optimize_meta' || item.fixType==='insert_keywords' ? 'editor' :
+                        item.fixType==='enable_disclosure' || item.fixType==='enable_toc' || item.fixType==='add_faq' || item.fixType==='add_geo_summary' ? 'editor' : undefined;
                       return (
                         <div key={item.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="space-y-1">
@@ -509,21 +490,12 @@ ${auditReport.actionPlan
                             <p className="text-xs text-[#5f6368] leading-relaxed">{item.explanation}</p>
                           </div>
 
-                          {canApply && (
-                            <button
-                              type="button"
-                              disabled={isApplied}
-                              onClick={() => handleApplyFix(item)}
-                              className={`h-9 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
-                                isApplied
-                                  ? 'bg-[#e6f4ea] text-[#137333]'
-                                  : 'bg-[#1a73e8] hover:bg-[#1557b0] text-white'
-                              }`}
-                            >
-                              {isApplied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
-                              <span>{isApplied ? 'Applied' : 'Auto-Fix'}</span>
-                            </button>
-                          )}
+                          <div className="flex flex-col items-start sm:items-end shrink-0 gap-1">
+                            {canApply ? <button type="button" onClick={()=>handleApplyFix(item)} className="h-9 px-3.5 rounded-md text-xs font-semibold bg-[#285e4a] text-white">Apply safe fix</button>
+                              : draftReport && !staleAudit && onOpenReviewControl ? <button type="button" onClick={()=>onOpenReviewControl(reviewTarget||'editor')} className="text-xs font-semibold underline text-[#285e4a] px-2 py-1.5">Review in editor</button>
+                              : <span className="text-xs text-[#55645e]">{staleAudit?'Run audit again':draftReport?'Review manually':'External URL · read-only'}</span>}
+                            {draftReport && !canApply && !staleAudit && <span className="text-[11px] text-[#55645e]">No automatic evidence or text rewrite.</span>}
+                          </div>
                         </div>
                       );
                     })}
@@ -670,7 +642,7 @@ ${auditReport.actionPlan
             <button
               type="button"
               onClick={handleRunGeo}
-              disabled={isOptimizingGeo}
+              disabled={isOptimizingGeo || !readiness.hasDraft}
               className="h-10 px-4 bg-[#1a73e8] hover:bg-[#1557b0] disabled:bg-[#dadce0] text-white rounded-lg text-sm font-semibold flex items-center gap-2 shrink-0 cursor-pointer"
             >
               {isOptimizingGeo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
@@ -693,11 +665,12 @@ ${auditReport.actionPlan
                   </span>
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-[#202124]">AI Citability Score</h4>
+                  <h4 className="text-sm font-bold text-[#202124]">AI Citability rubric</h4>
                   <p className="text-sm text-[#5f6368] mt-0.5">{geoResult.summaryAssessment}</p>
                 </div>
               </div>
 
+              {staleGeo && <p className="text-sm border rounded-md p-3 bg-amber-50 text-amber-900" role="status">Draft changed; analyze again before inserting a suggestion.</p>}
               {geoResult.directAnswerBlock && (
                 <div className="bg-white border border-[#e5e7eb] rounded-xl p-5 space-y-3">
                   <div className="flex items-center justify-between gap-3">
@@ -706,8 +679,9 @@ ${auditReport.actionPlan
                     </h4>
                     <button
                       type="button"
+                      disabled={staleGeo || !readiness.hasDraft}
                       onClick={() =>
-                        onUpdateArticle(
+                        !staleGeo && readiness.hasDraft && onUpdateArticle(
                           {
                             sections: [
                               {
@@ -723,14 +697,17 @@ ${auditReport.actionPlan
                           'Inserted Direct Answer block at top of draft'
                         )
                       }
-                      className="h-8 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg text-xs font-semibold cursor-pointer"
+                      className="h-8 px-3 bg-[#285e4a] text-white rounded-lg text-xs font-semibold cursor-pointer disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                     >
-                      Insert at Top of Article
+                      Insert reviewed suggestion
                     </button>
                   </div>
-                  <p className="text-sm text-[#202124] leading-relaxed bg-[#f8fafc] p-3.5 rounded-lg border border-[#e5e7eb]">
-                    {geoResult.directAnswerBlock.body}
-                  </p>
+                  <div className="text-sm text-[#202124] leading-relaxed bg-[#f8fafc] p-3.5 rounded-lg border border-[#e5e7eb] space-y-2">
+                    <strong>{geoResult.directAnswerBlock.heading}</strong>
+                    <p>{geoResult.directAnswerBlock.body}</p>
+                    <ul className="list-disc pl-5">{geoResult.directAnswerBlock.takeaways?.map((takeaway,i)=><li key={i}>{takeaway}</li>)}</ul>
+                  </div>
+                  <p className="text-xs text-[#55645e]">Verify every claim before insertion; this suggestion is not an automatic SEO fix.</p>
                 </div>
               )}
             </div>
@@ -741,7 +718,7 @@ ${auditReport.actionPlan
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h4 className="text-sm font-bold text-[#202124]">llms.txt for AI Crawlers</h4>
-                <p className="text-xs text-[#5f6368]">Upload to your site root so AI search engines index your article accurately.</p>
+                <p className="text-xs text-[#5f6368]">Optional crawler guide; not a guaranteed indexing or ranking mechanism. Inspect before publishing.</p>
               </div>
               <div className="flex items-center gap-2">
                 <button

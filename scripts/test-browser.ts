@@ -87,6 +87,13 @@ try {
     if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-desktop.png',fullPage:true});
     assert.equal(await page.getByText('The Best Everyday Essentials',{exact:false}).count(),0);
     const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click();
+    await click('SEO & GEO');await page.getByRole('heading',{name:'SEO & GEO',exact:true}).waitFor();
+    await page.getByText('No article content to review.',{exact:false}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Apply safe SEO fixes (0)',exact:true}).isEnabled(),false);
+    assert.ok(await page.getByRole('button',{name:'Apply safe SEO fixes (0)',exact:true}).getAttribute('aria-describedby'));
+    await click('Themes');await page.getByText('Article Themes & Connectors',{exact:true}).waitFor();
+    await click('Write');await page.getByText('Nothing drafted yet.').waitFor();
+
     assert.equal(await page.getByLabel('Writing skill').count(),0);
     await click('Advanced settings');
     assert.equal(await page.getByLabel('Target length').inputValue(),'0');
@@ -146,7 +153,7 @@ try {
     await click('Write');
     await page.setViewportSize({width:390,height:844});
     if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-mobile.png',fullPage:true});}
-    for(const label of ['Write','Editor','SEO & Themes','AI & Research']){const bounds=await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390);}
+    for(const label of ['Write','Editor','SEO & GEO','Themes','AI & Research']){const bounds=await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390);}
     await click('RSS research');await page.getByRole('region',{name:'RSS research workspace'}).waitFor();await click('RSS research');
     await page.getByLabel('Article topic').fill('A different article');
     await click('Advanced settings');
@@ -234,7 +241,10 @@ try {
     assert.equal(await page.getByLabel("Advertisement layout").inputValue(),"on");
     assert.ok(await page.evaluate(()=>localStorage.getItem('found_forward_saved_drafts_v1')?.includes('https://www.youtube.com/watch?v=abcdef12345')));
     await click('SEO review');
-    await page.getByText('Local publication readiness',{exact:true}).waitFor();
+    await page.getByRole('heading',{name:'SEO & GEO',exact:true}).waitFor();
+    await page.getByText('Publication readiness',{exact:true}).waitFor();
+    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-seo.png'});}
+    await page.getByRole('region',{name:'Local publication readiness'}).waitFor();
     await click('Write');
     await page.getByLabel('Article topic').fill('Blocked search example');
     await click('Research & Write');
