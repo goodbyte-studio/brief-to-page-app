@@ -65,7 +65,13 @@ export function normalizeServerBaseUrl(rawUrl: string): string {
     const looksLocal = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.|\[::1\])/i.test(clean);
     clean = `${looksLocal ? 'http' : 'https'}://${clean}`;
   }
-  clean = clean.replace(/\/+$/, '');
+  // Settings are persisted; never store embedded credentials, tokens, fragments or unsupported schemes.
+  try {
+    const parsed=new URL(clean);
+    if(!['http:','https:'].includes(parsed.protocol)||parsed.username||parsed.password||parsed.search||parsed.hash)return '';
+    clean=parsed.origin+parsed.pathname.replace(/\/+$/,'');
+  } catch {return '';}
+
   // For standard local servers strip trailing /v1 for clean display; keep full path for cloud APIs
   if (/^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/i.test(clean)) {
     return clean.replace(/\/v1$/i, '');
@@ -161,6 +167,14 @@ export function loadLocalAiConfig(): ClientAiConfig {
   }
 }
 
+let pendingSettingsWrite: Promise<void> | null = null;
+/** Explicit Save waits for earlier automatic nonsecret writes so stale settings cannot win. */
+export async function waitForAiSettingsWrites():Promise<void>{
+  while(pendingSettingsWrite) await pendingSettingsWrite;
+}
+export function sameRememberedGateway(config:Pick<ClientAiConfig,'baseUrl'|'model'>,status?:{hasSaved:boolean;endpoint?:string;model?:string}|null):boolean{
+ return Boolean(status?.hasSaved&&ensureV1Endpoint(config.baseUrl)===status.endpoint&&config.model.trim()===status.model);
+}
 export function saveLocalAiConfig(next: Partial<ClientAiConfig>, syncDisk = true): ClientAiConfig {
   const normalized = normalizeClientAiConfig(next);
   const { apiKey, ...settings } = normalized;
@@ -172,13 +186,15 @@ export function saveLocalAiConfig(next: Partial<ClientAiConfig>, syncDisk = true
   listeners.forEach((fn) => fn(normalized));
 
   if (syncDisk && typeof fetch === 'function') {
-    fetch('/api/ai/config', {
+    const send=()=>fetch('/api/ai/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ config: settings }),
-    }).catch(() => {
-      // Offline / browser-only fallback already persisted in localStorage
-    });
+      signal:AbortSignal.timeout(10000),
+    }).then(()=>{},()=>{});
+    const queued=pendingSettingsWrite?pendingSettingsWrite.then(send):send();
+    pendingSettingsWrite=queued;
+    void queued.finally(()=>{if(pendingSettingsWrite===queued)pendingSettingsWrite=null;});
   }
 
   return normalized;

@@ -56,7 +56,7 @@ try {
       }
       if (url.pathname==='/api/media/commons') return route.fulfill({json:{images:[{title:'Reusable mock photograph',url:'https://upload.wikimedia.org/mock.jpg',thumbnail:'https://upload.wikimedia.org/mock.jpg',credit:{author:'Fixture photographer',license:'CC BY 4.0',licenseUrl:'https://creativecommons.org/licenses/by/4.0/',sourceUrl:'https://commons.wikimedia.org/wiki/File:Mock.jpg'}}]}});
       if(url.pathname==='/api/ai/connection/status')return route.fulfill({json:{supported:true,hasSaved:false}});
-      if(url.pathname==='/api/ai/connection/save'){const body=route.request().postDataJSON();assert.equal(body.config.apiKey,undefined);assert.equal(body.apiKey,'fixture-only-session-key');assert.equal(body.remember,true);return route.fulfill({json:{success:true,remembered:true,status:{supported:true,hasSaved:true,endpoint:body.config.baseUrl,model:body.config.model}}});}
+      if(url.pathname==='/api/ai/connection/save'){const body=route.request().postDataJSON();assert.equal(body.config.apiKey,undefined);assert.equal(body.apiKey,'fixture-only-session-key');assert.equal(body.remember,true);return route.fulfill({json:{success:true,remembered:true,status:{supported:true,hasSaved:true,endpoint:body.config.baseUrl.replace(/\/v1$/,'')+'/v1',model:body.config.model}}});}
       if(url.pathname==='/api/ai/connection/forget'){assert.equal(route.request().postDataJSON().approve,true);return route.fulfill({json:{success:true,status:{supported:true,hasSaved:false}}});}
       if (url.pathname==='/api/ai/probe') return route.fulfill({json:{ok:true,models:['auto','mock-demo'],message:'Gateway catalogue reachable: 2 listed models. No completion sent.'}});
       if (url.pathname==='/api/auto-blog/research') {
@@ -239,6 +239,12 @@ try {
     assert.equal(await page.getByLabel('Model ID').getAttribute('list'),'gateway-models');
     await page.getByLabel('Choose discovered model').selectOption('mock-demo');
     assert.equal(await page.getByLabel('Model ID').inputValue(),'mock-demo');
+    const endpointInput=page.getByLabel('API Base URL',{exact:true}),previousEndpoint=await endpointInput.inputValue();
+    await endpointInput.fill('https://example.invalid/v1?token=fixture-unsafe-token');
+    await endpointInput.press('Tab');
+    await page.getByText(/Use a valid HTTP\(S\) server URL without credentials/).waitFor();
+    assert.equal(await endpointInput.inputValue(),previousEndpoint);
+    assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-unsafe-token')),false);
     await page.getByLabel('API Key',{exact:true}).fill('fixture-only-session-key');
     await page.getByLabel(/Remember key securely/).check();
     await click('Save connection');

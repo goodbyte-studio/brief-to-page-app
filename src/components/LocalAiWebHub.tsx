@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Cpu,
   Globe,
@@ -30,7 +30,7 @@ import {
   type PinnedStoreProduct,
   type StoreRegion,
   type StoreResearchSettings,
-  normalizeClientAiConfig,
+  normalizeClientAiConfig, normalizeServerBaseUrl, sameRememberedGateway, waitForAiSettingsWrites,
 } from '../utils/localAiConfig';
 import {
   type WritingSkill,
@@ -146,28 +146,31 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
   const [testingAi, setTestingAi] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; latencyMs: number; message: string } | null>(null);
 
+  const configRef=useRef(config);configRef.current=config;
   const [credentialStatus,setCredentialStatus]=useState<{supported:boolean;hasSaved:boolean;endpoint?:string;model?:string;unreadable?:boolean}|null>(null);
   const [rememberKey,setRememberKey]=useState(false),[savingConnection,setSavingConnection]=useState(false),[connectionMessage,setConnectionMessage]=useState('');
   useEffect(()=>setRememberKey(false),[config.baseUrl,config.model]);
   useEffect(()=>{let alive=true;fetch('/api/ai/connection/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(alive&&data)setCredentialStatus(data)}).catch(()=>{});return()=>{alive=false;};},[]);
   const localScope=(()=>{try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(config.baseUrl).hostname);}catch{return false;}})();
-  const rememberedHere=credentialStatus?.hasSaved&&credentialStatus.endpoint===config.baseUrl&&credentialStatus.model===config.model.trim();
+  const rememberedHere=sameRememberedGateway(config,credentialStatus);
   const rememberAllowed=!!credentialStatus?.supported&&localScope&&!!config.model.trim()&&config.apiKey!=='local'&&!!config.apiKey.trim();
   const saveConnection=async()=>{
     setSavingConnection(true);setConnectionMessage('');
     try{
       const {apiKey,...settings}=config;const saveKey=rememberKey&&rememberAllowed;
+      await waitForAiSettingsWrites();
+      if(configRef.current!==config)throw Error('Connection changed while saving. Save the current settings again.');
       const response=await fetch('/api/ai/connection/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config:settings,remember:saveKey,...(saveKey?{apiKey}:{})})});
       const data=await response.json();if(data.status)setCredentialStatus(data.status);
       if(!response.ok||!data.success)throw Error(data.error||'Connection could not be saved.');
-      if(data.remembered){onChangeConfig({...config,apiKey:'local'},true);setRememberKey(false);setConnectionMessage('Connection saved. The key is securely remembered for this exact endpoint and model.');}
+      if(data.remembered){if(configRef.current===config){onChangeConfig({...config,apiKey:'local'},true);setRememberKey(false);}setConnectionMessage(configRef.current===config?'Connection saved. The key is securely remembered for this exact endpoint and model.':'Previous connection saved; current edits were retained. Save again to remember the new connection.');}
       else setConnectionMessage('Connection settings saved. The session key is not written to browser storage or disk.');
     }catch(err:any){setConnectionMessage(err.message||'Could not save the connection.');}
     finally{setSavingConnection(false);}
   };
   const forgetConnection=async()=>{
     setSavingConnection(true);setConnectionMessage('');
-    try{const response=await fetch('/api/ai/connection/forget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approve:true})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not remove key.');setCredentialStatus(data.status);onChangeConfig({...config,apiKey:'local'},true);setRememberKey(false);setConnectionMessage('Remembered key removed; session key cleared. Any separately configured .env key remains available only for its endpoint.');}
+    try{const response=await fetch('/api/ai/connection/forget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approve:true})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not remove key.');setCredentialStatus(data.status);if(configRef.current===config){onChangeConfig({...config,apiKey:'local'},true);setRememberKey(false);}setConnectionMessage('Remembered key removed; session key cleared. Any separately configured .env key remains available only for its endpoint.');}
     catch(err:any){setConnectionMessage(err.message||'Could not remove key.');}finally{setSavingConnection(false);}
   };
   const [discovering, setDiscovering] = useState(false);
@@ -518,7 +521,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
                 API Base URL
               </label>
               <input
-                type="text"
+                type="text" aria-label="API Base URL" disabled={savingConnection}
                 key={config.baseUrl}
                 defaultValue={config.baseUrl}
                 onBlur={(e) => {
@@ -527,6 +530,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
                     setTestResult({ ok: false, latencyMs: 0, message: 'Put the key in the API Key field. The endpoint was left unchanged.' });
                     return;
                   }
+                  if(!normalizeServerBaseUrl(e.target.value)){e.target.value=config.baseUrl;setTestResult({ok:false,latencyMs:0,message:'Use a valid HTTP(S) server URL without credentials, query or fragment. Existing connection retained.'});return;}
                   const next = normalizeClientAiConfig({ ...config, baseUrl: e.target.value });
                   e.target.value = next.baseUrl;
                   if (next.baseUrl !== config.baseUrl) {
@@ -548,7 +552,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-[#3c4043]">Model ID</label>
               <input
-                type="text"
+                type="text" disabled={savingConnection}
                 key={config.model}
                 defaultValue={config.model}
                 aria-label="Model ID"
@@ -561,7 +565,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
                 placeholder="e.g. google/gemini-2.5-flash, llama3.1:8b, gpt-4o-mini"
                 className="w-full h-10 px-3 bg-white border border-[#dadce0] focus:border-[#1a73e8] rounded-lg text-sm font-mono text-[#202124] focus:outline-none"
               />
-              {activeCatalogue?.ok && <><datalist id="gateway-models">{activeCatalogue.models.map(model => <option key={model} value={model} />)}</datalist><select aria-label="Choose discovered model" value={activeCatalogue.models.includes(config.model)?config.model:''} onChange={e=>{if(e.target.value)onChangeConfig(normalizeClientAiConfig({...config,model:e.target.value}),true);}} className="w-full h-9 px-3 rounded-lg border border-[#dadce0] text-sm bg-white"><option value="">Choose from discovered models…</option>{activeCatalogue.models.map(model=><option key={model} value={model}>{model}</option>)}</select></>}
+              {activeCatalogue?.ok && <><datalist id="gateway-models">{activeCatalogue.models.map(model => <option key={model} value={model} />)}</datalist><select disabled={savingConnection} aria-label="Choose discovered model" value={activeCatalogue.models.includes(config.model)?config.model:''} onChange={e=>{if(e.target.value)onChangeConfig(normalizeClientAiConfig({...config,model:e.target.value}),true);}} className="w-full h-9 px-3 rounded-lg border border-[#dadce0] text-sm bg-white"><option value="">Choose from discovered models…</option>{activeCatalogue.models.map(model=><option key={model} value={model}>{model}</option>)}</select></>}
               <p className="text-[11px] text-[#5f6368]">Catalogue availability does not establish whether a model is free. Choose your intended model.</p>
               {activeCatalogue?.ok && !activeCatalogue.models.includes(config.model) && <p className="text-xs text-amber-700">Configured model not listed. Verify the identifier.</p>}
             </div>
@@ -578,7 +582,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
                 </span>
               </label>
               <input
-                type="password" aria-label="API Key"
+                type="password" aria-label="API Key" disabled={savingConnection}
                 value={config.apiKey === 'local' ? '' : config.apiKey}
                 onChange={(e) =>
                   onChangeConfig(
@@ -604,13 +608,13 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
 
             {/* Test Connection */}
             <div className="pt-2 border-t border-[#f1f3f4] flex flex-wrap items-center gap-2">
-              <button type="button" onClick={handleDiscoverModels} disabled={discovering || testingAi} className="h-9 px-4 border border-[#dadce0] rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+              <button type="button" onClick={handleDiscoverModels} disabled={discovering || testingAi || savingConnection} className="h-9 px-4 border border-[#dadce0] rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
                 {discovering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />} Discover models
               </button>
               <button
                 type="button"
                 onClick={handleTestRoundTrip}
-                disabled={testingAi || discovering}
+                disabled={testingAi || discovering || savingConnection}
                 className="h-9 px-4 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {testingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
