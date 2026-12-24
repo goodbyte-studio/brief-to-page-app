@@ -35,7 +35,7 @@ try {
         return route.fulfill({json:{article:{...STARTER_TEMPLATES[3],title:'Polished mock article',id:'browser-test'}}});
       }
       if(url.pathname==='/api/rss/refresh'){
-        const feeds=route.request().postDataJSON().feeds;assert.equal(feeds.length,2);return route.fulfill({json:{reports:feeds.map((f:any,i:number)=>({id:f.id,status:'ok',items:[{id:'feed-'+i,topic:'Fixture article idea',title:'Fixture article idea',url:'https://publisher.example.org/story?utm_source='+i,feedUrl:f.url,feedTitle:'Fixture Feed '+i,publishedAt:'2026-12-24T06:00:00Z',rights:'unknown',verification:'unverified',status:'research-lead'}]}))}});
+        const feeds=route.request().postDataJSON().feeds;assert.ok(feeds.length===1||feeds.length===2);return route.fulfill({json:{reports:feeds.map((f:any,i:number)=>({id:f.id,status:'ok',items:[{id:'feed-'+i,topic:'Fixture article idea',title:'Fixture article idea',url:'https://publisher.example.org/story?utm_source='+i,feedUrl:f.url,feedTitle:'Fixture Feed '+i,publishedAt:'2026-12-24T06:00:00Z',rights:'unknown',verification:'unverified',status:'research-lead'}]}))}});
       }
       if(url.pathname==='/api/auto-blog/ideas'){
         const payload=route.request().postDataJSON();
@@ -82,6 +82,9 @@ try {
     });
     await page.goto(base);
     await page.getByText('Nothing drafted yet.').waitFor();
+    await page.getByRole('button',{name:'RSS research',exact:true}).waitFor();
+    for(const label of ['RSS research','Find ideas','Research only · no AI']){const bounds=await page.getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.height>=44&&bounds.width>=150);}
+    if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-desktop.png',fullPage:true});
     assert.equal(await page.getByText('The Best Everyday Essentials',{exact:false}).count(),0);
     const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click();
     assert.equal(await page.getByLabel('Writing skill').count(),0);
@@ -93,8 +96,10 @@ try {
     await click('Find ideas');await page.getByLabel('Niche to research').fill('Riding gear');await click('Search for ideas');
     await page.getByText('Fixture source ↗',{exact:true}).waitFor();await click('Use this idea');
     assert.equal(await page.getByLabel('Article topic').inputValue(),'How to choose Riding gear: what to check before buying');await page.getByText(/reviewable source lead\(s\) carried into/).waitFor();
-    await click('RSS research');await page.getByLabel('Feed name').fill('Feed One');await page.getByLabel('RSS / Atom URL').fill('https://publisher-one.example.org/feed.xml');await click('Save feed');
-    await page.getByLabel('Feed name').fill('Feed Two');await page.getByLabel('RSS / Atom URL').fill('https://publisher-two.example.org/feed.xml');await click('Save feed');await click('Refresh all feeds');
+    await click('RSS research');await click('Browse feeds');await page.getByLabel('Library category').selectOption('Technology & software');await page.getByRole('button',{name:'Add Android Developers Blog'}).click();await page.getByRole('button',{name:'Saved Android Developers Blog'}).waitFor();
+    if(process.env.BRIEF_CAPTURE_DIR){await page.getByText('Source library',{exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-rss.png'});}
+    await page.getByRole('button',{name:'Remove Android Developers Blog'}).click();await click('Browse feeds');await page.getByLabel('Feed name').fill('Feed One');await page.getByLabel('Category (optional)').fill('Mobility');await page.getByLabel('RSS / Atom URL').fill('https://publisher-one.example.org/feed.xml');await click('Save feed');
+    await page.getByLabel('Feed name').fill('Feed Two');await page.getByLabel('Category (optional)').fill('Technology');await page.getByLabel('RSS / Atom URL').fill('https://publisher-two.example.org/feed.xml');await click('Save feed');await page.getByLabel('Research category').selectOption('Mobility');await click('Refresh category');await page.getByText('Topic queue · 1 distinct source articles',{exact:true}).waitFor();await page.getByLabel('Research category').selectOption('all');await click('Refresh all feeds');
     await page.getByText('Topic queue · 1 distinct source articles',{exact:true}).waitFor();await click('Research this topic');
     await click('Research only · no AI');await page.getByText('Readable feed reference ↗',{exact:true}).waitFor();
     assert.equal(research,0);assert.equal(writes,0);await page.getByRole('button',{name:'Close source brief'}).click();
@@ -118,6 +123,7 @@ try {
     const exported=await download;assert.ok(exported.suggestedFilename().endsWith('.html'));assert.doesNotMatch(await readFile((await exported.path())!,'utf8'),/upload\.wikimedia\.org\/mock\.jpg|PENDING VISUAL & RIGHTS REVIEW/);
     await click('Open in Editor');
     await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
+    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-editor.png'});}
     await page.getByText('Auto-preview images · 1 pending visual and rights review',{exact:true}).waitFor();
     const pendingSaved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('found_forward_saved_drafts_v1')||'[]').find((d:any)=>d.article.id==='browser-test')?.article);
     assert.equal((await pendingSaved()).featuredImageUrl,'');
@@ -139,6 +145,9 @@ try {
     assert.ok(await page.locator('input,textarea').evaluateAll(fields=>fields.some(el=>(el as HTMLInputElement).value==='Browser test article')));
     await click('Write');
     await page.setViewportSize({width:390,height:844});
+    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-mobile.png',fullPage:true});}
+    for(const label of ['Write','Editor','SEO & Themes','AI & Research']){const bounds=await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390);}
+    await click('RSS research');await page.getByRole('region',{name:'RSS research workspace'}).waitFor();await click('RSS research');
     await page.getByLabel('Article topic').fill('A different article');
     await click('Advanced settings');
     await page.getByLabel('Writing skill').selectOption('technical_authority');

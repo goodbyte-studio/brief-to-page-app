@@ -407,7 +407,7 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
     <div className="ff-compose">
       <header className="compose-mast">
         <div><h1>Start with an idea.</h1><p>Research buying guides, comparisons and reviews with real product links, or turn any idea into a sourced article.</p></div>
-        <button type="button" className="compose-engine" onClick={onOpenEngineSettings}><span>Writing engine</span><strong>{activeEngineLabel}</strong><span>Connection settings</span></button>
+        <button type="button" className="compose-engine" onClick={onOpenEngineSettings}><span>Writing engine</span><strong>{activeEngineLabel}</strong><span className="compose-engine-action">Connection settings <ArrowRight className="w-3 h-3" aria-hidden="true" /></span></button>
       </header>
 
       {/* Pinned Online Store Products Strip */}
@@ -527,9 +527,6 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
               className="compose-topic"
             />
           </div><div className="flex flex-wrap items-center justify-between gap-2"><p className="compose-hint">{topic.length}/300 characters. The studio chooses research, format, voice and length automatically.</p></div>
-          <ResearchOnlyDrawer topic={topic} references={[...new Set([...(selectedIdea?.topic===topic?selectedIdea.references.map(r=>r.url):[]),...referenceUrlsText.split(/[\n,]+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x))])].slice(0,4)} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
-          <RssIdeasDrawer disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
-          <NicheIdeasDrawer initialTopic={topic} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
           {selectedIdea?.topic===topic&&selectedIdea.references.length>0&&<p className="compose-hint">Selected idea has {selectedIdea.references.length} reviewable source lead(s) carried into the next research run.</p>}
           {checkpointReady&&<p className="compose-hint mt-2" role="status">Research checkpoint is ready for this topic, site and model. Resume writing without repeating the source search. <button type="button" className="underline" onClick={()=>{clearCheckpoint(inputKey);cachedResearch.current=null;setCheckpointReady(false)}}>Start fresh</button></p>}
           {activePreplan&&<div className="compose-intent mt-3" role="status"><p>Original: {activePreplan.intent.originalTopic||topic}</p><p><strong>{activePreplan.intent.workingTitle||topic}</strong><span>{activePreplan.intent.titleSource==='ai'?'AI refined':activePreplan.intent.titleSource==='manual'?'Manual override':'Original retained'}</span></p><p>{activePreplan.intent.format} / {activePreplan.intent.styleLabel}</p><button type="button" className="compose-options w-fit" onClick={()=>{setWorkingTitle(activePreplan.intent.workingTitle||topic);setShowOptions(true)}}>Edit working title</button></div>}
@@ -702,8 +699,17 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
         )}
       </form>
 
+      <section className="research-shelf" aria-label="Research tools">
+        <div className="research-shelf-heading"><div><p className="compose-label">Research desk</p><h2>Find your next angle.</h2></div><p>Explore public sources before you write. No AI model request is needed for these tools.</p></div>
+        <div className="research-tools-grid">
+          <ResearchOnlyDrawer topic={topic} references={[...new Set([...(selectedIdea?.topic===topic?selectedIdea.references.map(r=>r.url):[]),...referenceUrlsText.split(/[\n,]+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x))])].slice(0,4)} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
+          <RssIdeasDrawer disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
+          <NicheIdeasDrawer initialTopic={topic} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
+        </div>
+      </section>
+
       {/* Quick Connection Strip under Prompt Box */}
-      <div className="compose-quicklinks">
+      <div className="compose-quicklinks" aria-label="More research tools">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"

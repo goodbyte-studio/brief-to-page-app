@@ -911,7 +911,7 @@ export default function App() {
   }, [currentArticle, storeSettings.affiliateTags]);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#202124] flex flex-col">
+    <div className="studio-shell min-h-screen bg-[#f8fafc] text-[#202124] flex flex-col">
       <input
         type="file"
         ref={fileInputRef}
@@ -1013,11 +1013,11 @@ export default function App() {
 
         <React.Suspense fallback={<p role="status" className="p-6">Loading workspace…</p>}>
         {activeTab === 'editor' && (
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-4">
+          <div className="studio-editor max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-4">
             {/* Clean Unified Editor Toolbar */}
-            <div className="bg-white border border-[#e5e7eb] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="studio-editor-toolbar bg-white border border-[#e5e7eb] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex items-center gap-2 text-sm">
-                <span className="font-semibold text-[#202124] truncate max-w-[200px] sm:max-w-xs">
+                <span className="studio-editor-title font-semibold text-[#202124] truncate max-w-[200px] sm:max-w-xs">
                   {currentArticle.title || 'Untitled Draft'}
                 </span>
                 <span className="text-[#dadce0] hidden sm:inline">·</span>
