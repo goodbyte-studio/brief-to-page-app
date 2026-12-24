@@ -1,129 +1,80 @@
 import {UpdateControl} from './UpdateControl';
-import React from 'react';
-import {
-  Sparkles,
-  FileEdit,
-  BookMarked,
-  ShieldCheck,
-  Download,
-  UploadCloud,
-  Cpu,
-  Palette,
-} from 'lucide-react';
+import React,{useState} from 'react';
+import {Sparkles,FileEdit,BookMarked,ShieldCheck,Download,UploadCloud,Cpu,Palette,Globe,ShoppingBag,Feather,PanelLeftClose,PanelLeftOpen,Menu,X,ChevronRight,Rss,Lightbulb,BookOpen} from 'lucide-react';
+import type {HubSubTab} from './LocalAiWebHub';
 
 export type MainWorkspaceTab = 'auto' | 'editor' | 'studio' | 'ai';
-
 interface HeaderProps {
   activeTab: MainWorkspaceTab;
   studioSubTab: 'seo' | 'themes';
+  hubSubTab: HubSubTab;
   onOpenStudio: (view: 'seo' | 'themes') => void;
+  onOpenResearch: (view:HubSubTab)=>void;
+  onOpenComposerTool:(tool:'rss'|'ideas'|'brief')=>void;
   onChangeTab: (tab: MainWorkspaceTab) => void;
   onDownloadHtml: () => void;
   onOpenDrafts: () => void;
   draftCount: number;
   onOpenPublishModal: () => void;
 }
-
-export const Header: React.FC<HeaderProps> = ({
-  activeTab,
-  studioSubTab,
-  onOpenStudio,
-  onChangeTab,
-  onDownloadHtml,
-  onOpenDrafts,
-  draftCount,
-  onOpenPublishModal,
-}) => {
-  const tabs: Array<{
-    id: MainWorkspaceTab | 'seo' | 'themes';
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: 'auto', label: 'Write', icon: Sparkles },
-    { id: 'editor', label: 'Editor', icon: FileEdit },
-    { id: 'seo', label: 'SEO & GEO', icon: ShieldCheck },
-    { id: 'themes', label: 'Themes', icon: Palette },
-    { id: 'ai', label: 'AI & Research', icon: Cpu },
-  ];
-
-  return (
-    <header className="studio-header sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#e5e7eb]">
-      <div className="studio-header-inner max-w-[1440px] mx-auto px-3 sm:px-6 py-2 md:min-h-15 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-3">
-        {/* Zone 1: Clean Brand Mark */}
-        <button
-          type="button"
-          onClick={() => onChangeTab('auto')}
-          className="flex items-center gap-2.5 shrink-0 text-left cursor-pointer"
-        >
-          <span className="studio-brand-mark w-8 h-8 rounded-lg bg-[#1a73e8] text-white font-bold text-xs flex items-center justify-center tracking-tight shrink-0">
-            B→P
-          </span>
-          <span className="studio-brand-name font-display font-bold text-[15px] text-[#202124] tracking-tight whitespace-nowrap ">
-            Brief to Page
-          </span>
-        </button>
-
-        {/* Zone 2: 4 Clean Primary Workspace Views */}
-        <nav aria-label="Main workspace views" className="studio-navigation order-3 md:order-none flex items-center justify-between md:justify-start gap-1 overflow-x-auto no-scrollbar w-full md:w-auto min-w-0">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const studioView = tab.id === 'seo' || tab.id === 'themes' ? tab.id : undefined;
-            const isActive = studioView ? activeTab === 'studio' && studioSubTab === studioView : activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => { if (tab.id === 'seo' || tab.id === 'themes') onOpenStudio(tab.id); else onChangeTab(tab.id); }}
-                aria-current={isActive ? "page" : undefined}
-                className={`h-9 px-2 md:px-3 rounded-lg text-xs md:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#e8f0fe] text-[#1a73e8] font-semibold'
-                    : 'text-[#5f6368] hover:text-[#202124] hover:bg-[#f1f3f4]'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Zone 3: Export & Publish */}
-        <div className="studio-actions order-2 md:order-none flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <UpdateControl/>
-          <button
-            type="button"
-            onClick={onOpenDrafts}
-            aria-label={`Open saved drafts (${draftCount})`}
-            className="h-9 px-2.5 flex items-center gap-1.5 bg-white hover:bg-[#f8fafc] text-[#3c4043] border border-[#dadce0] rounded-lg text-sm font-medium"
-            title={`Open saved drafts (${draftCount})`}
-          >
-            <BookMarked className="w-4 h-4 text-[#1a73e8]" />
-            <span className="hidden lg:inline">Drafts</span>
-            <span className="tabular-nums font-mono text-xs">{draftCount}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onDownloadHtml}
-            className="studio-publish flex items-center gap-1.5 h-9 px-3.5 text-white bg-[#1a73e8] hover:bg-[#1557b0] border border-[#dadce0] rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            title="Download standalone HTML file with active theme"
-            aria-label="Download HTML"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden lg:inline">Download HTML</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenPublishModal}
-            className="studio-export-kit flex items-center gap-1.5 h-9 px-4 bg-white border hover:bg-[#f8fafc] text-[#3c4043] rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            aria-label="Export kit" title="Export HTML, ZIP bundle, sitemap & publish checklist"
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span className="hidden lg:inline">Export kit</span>
-          </button>
-        </div>
-      </div>
-    </header>
-  );
+type NavItem={label:string;icon:React.ComponentType<{className?:string}>;action:()=>void;active?:boolean;primary?:boolean;count?:number;accessible?:string;emphasis?:boolean};
+const COLLAPSED_KEY='brief_to_page_sidebar_collapsed_v1';
+function initialCollapsed(){try{return localStorage.getItem(COLLAPSED_KEY)==='true'}catch{return false}}
+export const Header: React.FC<HeaderProps> = ({activeTab,studioSubTab,hubSubTab,onOpenStudio,onOpenResearch,onOpenComposerTool,onChangeTab,onDownloadHtml,onOpenDrafts,draftCount,onOpenPublishModal}) => {
+ const [collapsed,setCollapsed]=useState(initialCollapsed),[mobileOpen,setMobileOpen]=useState(false);
+ const toggleCollapsed=()=>setCollapsed(value=>{const next=!value;try{localStorage.setItem(COLLAPSED_KEY,String(next))}catch{}return next;});
+ const isHub=(id:HubSubTab)=>activeTab==='ai'&&hubSubTab===id;
+ const groups:Array<{title:string;items:NavItem[]}>= [
+   {title:'Create',items:[
+    {label:'Write',icon:Sparkles,action:()=>onChangeTab('auto'),active:activeTab==='auto',primary:true,emphasis:true},
+    {label:'Editor',icon:FileEdit,action:()=>onChangeTab('editor'),active:activeTab==='editor',primary:true}
+   ]},
+   {title:'Research',items:[
+    {label:'Web sources',icon:Globe,action:()=>onOpenResearch('browser'),active:isHub('browser')},
+    {label:'Store products',icon:ShoppingBag,action:()=>onOpenResearch('stores'),active:isHub('stores')},
+    {label:'RSS feeds',icon:Rss,action:()=>onOpenComposerTool('rss')},
+    {label:'Find ideas',accessible:'Find article ideas',icon:Lightbulb,action:()=>onOpenComposerTool('ideas')},
+    {label:'Source brief',icon:BookOpen,action:()=>onOpenComposerTool('brief')}
+   ]},
+   {title:'Library',items:[
+    {label:'Saved drafts',accessible:'Open saved drafts ('+draftCount+')',icon:BookMarked,action:onOpenDrafts,count:draftCount}
+   ]},
+   {title:'Optimize',items:[
+    {label:'SEO & GEO',icon:ShieldCheck,action:()=>onOpenStudio('seo'),active:activeTab==='studio'&&studioSubTab==='seo',primary:true}
+   ]},
+   {title:'Style',items:[
+    {label:'Themes',icon:Palette,action:()=>onOpenStudio('themes'),active:activeTab==='studio'&&studioSubTab==='themes',primary:true}
+   ]},
+   {title:'Publishing',items:[
+    {label:'Download HTML',icon:Download,action:onDownloadHtml},
+    {label:'Export kit',icon:UploadCloud,action:onOpenPublishModal}
+   ]},
+   {title:'Settings',items:[
+    {label:'AI & Research',icon:Cpu,action:()=>onOpenResearch('engine'),active:activeTab==='ai'&&hubSubTab==='engine',primary:true},
+    {label:'Writing skills',icon:Feather,action:()=>onOpenResearch('skills'),active:isHub('skills')}
+   ]}
+ ];
+ return <header className="studio-header workbench-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} onKeyDown={event=>{if(event.key==="Escape"&&mobileOpen)setMobileOpen(false)}}>
+   <a href="#studio-workspace" className="workbench-skip">Skip to workspace</a>
+   <div className="workbench-brand-row">
+    <button type="button" className="workbench-brand" aria-label="Brief to Page home" onClick={()=>{onChangeTab('auto');setMobileOpen(false)}}>
+     <span className="studio-brand-mark">B→P</span>
+     <span className="workbench-brand-title">Brief to Page<small>Editorial workspace</small></span>
+    </button>
+    <button type="button" className="workbench-collapse" aria-expanded={!collapsed} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={toggleCollapsed}>{collapsed?<PanelLeftOpen aria-hidden="true"/>:<PanelLeftClose aria-hidden="true"/>}</button>
+    <button type="button" className="workbench-mobile-menu" aria-expanded={mobileOpen} aria-controls="workbench-navigation" aria-label={mobileOpen?'Close workspace menu':'Open workspace menu'} onClick={()=>setMobileOpen(v=>!v)}>{mobileOpen?<X aria-hidden="true"/>:<Menu aria-hidden="true"/>}<span>Menu</span></button>
+   </div>
+   <nav id="workbench-navigation" aria-label="Main workspace views" className="workbench-navigation">
+    {groups.map(group=><div className="workbench-group" key={group.title}>
+     <div className="workbench-group-title">{group.title}</div>
+     {group.items.map(item=>{const Icon=item.icon;return <button type="button" key={item.label} className="workbench-nav-item" data-primary={Boolean(item.primary)} data-emphasis={Boolean(item.emphasis)} aria-label={item.accessible||item.label} title={item.accessible||item.label} aria-current={item.active?'page':undefined} onClick={()=>{if(!['Saved drafts','Download HTML','Export kit'].includes(item.label))window.scrollTo({top:0,behavior:'instant'});item.action();setMobileOpen(false)}}>
+       <Icon className="workbench-nav-icon" aria-hidden="true"/><span className="workbench-nav-label">{item.label}</span>{item.count!==undefined&&<span className="workbench-nav-count">{item.count}</span>}{item.active&&<ChevronRight className="workbench-nav-chevron" aria-hidden="true"/>}
+     </button>})}
+    </div>)}
+   </nav>
+   <div className="workbench-sidebar-footer">
+     <UpdateControl/>
+     <span className="workbench-local-label"><span aria-hidden="true"/> Local installation</span>
+   </div>
+ </header>;
 };

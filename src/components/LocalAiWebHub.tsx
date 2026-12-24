@@ -53,6 +53,7 @@ export type HubSubTab = 'engine' | 'skills' | 'stores' | 'browser';
 
 interface LocalAiWebHubProps {
   initialSubTab?: HubSubTab;
+  onSubTabChange?: (tab:HubSubTab)=>void;
   config: ClientAiConfig;
   onChangeConfig: (next: ClientAiConfig, silent?: boolean) => void;
   // Writing Skills
@@ -102,6 +103,7 @@ const isSafeHttpUrl = (url?: string): boolean => Boolean(url && /^https?:\/\//i.
 
 export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
   initialSubTab = 'engine',
+  onSubTabChange,
   config,
   onChangeConfig,
   writingSkills,
@@ -454,7 +456,7 @@ export const LocalAiWebHub: React.FC<LocalAiWebHubProps> = ({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setSubTab(t.id)}
+                onClick={() => {setSubTab(t.id);onSubTabChange?.(t.id)}}
                 className={`h-9 px-3.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active ? 'bg-white text-[#1a73e8] shadow-2xs font-semibold' : 'text-[#5f6368] hover:text-[#202124]'
                 }`}

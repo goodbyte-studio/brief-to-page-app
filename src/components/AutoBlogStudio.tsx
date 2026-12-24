@@ -88,6 +88,7 @@ interface CrawledPageSummary {
 interface AutoBlogStudioProps {
   activeArticleId: string;
   currentDraft?: ArticleData;
+  composerTool?:{kind:'rss'|'ideas'|'brief';sequence:number};
   prefillTopic?: string;
   onConsumePrefill?: () => void;
   aiConfig: ClientAiConfig;
@@ -140,6 +141,7 @@ const isSafeHttpUrl = (url?: string): boolean => Boolean(url && /^https?:\/\//i.
 export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
   activeArticleId,
   currentDraft,
+  composerTool,
   prefillTopic,
   onConsumePrefill,
   aiConfig,
@@ -400,6 +402,10 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
     setGeneratedArticle(null);
   };
 
+  useEffect(()=>{if(!composerTool)return;const timer=setTimeout(()=>{
+    const target=document.querySelector<HTMLElement>('#research-desk');target?.scrollIntoView({block:'start'});
+    if(composerTool.kind==='brief'){document.querySelector<HTMLElement>('button[aria-label="Research only · no AI"]')?.focus();}
+  },60);return()=>clearTimeout(timer);},[composerTool?.sequence]);
   const isRunning = stage === 'researching' || stage === 'writing';
   const activeEngineLabel = formatActiveAiLabel(aiConfig);
   const currentWords = useMemo(() => currentDraft ? countArticleWords(currentDraft) : 0, [currentDraft]);
@@ -700,12 +706,12 @@ export const AutoBlogStudio: React.FC<AutoBlogStudioProps> = ({
         )}
       </form>
 
-      <section className="research-shelf" aria-label="Research tools">
+      <section id="research-desk" className="research-shelf" aria-label="Research tools">
         <div className="research-shelf-heading"><div><p className="compose-label">Research desk</p><h2>Find your next angle.</h2></div><p>Explore public sources before you write. No AI model request is needed for these tools.</p></div>
         <div className="research-tools-grid">
           <ResearchOnlyDrawer topic={topic} references={[...new Set([...(selectedIdea?.topic===topic?selectedIdea.references.map(r=>r.url):[]),...referenceUrlsText.split(/[\n,]+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x))])].slice(0,4)} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
-          <RssIdeasDrawer disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
-          <NicheIdeasDrawer initialTopic={topic} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
+          <RssIdeasDrawer openSignal={composerTool?.kind==='rss'?composerTool.sequence:0} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
+          <NicheIdeasDrawer openSignal={composerTool?.kind==='ideas'?composerTool.sequence:0} initialTopic={topic} disabled={isRunning||isRefining} onChoose={idea=>{setTopic(idea.topic);setSelectedIdea(idea);setWorkingTitle('');setPreplan(null);}}/>
         </div>
       </section>
 

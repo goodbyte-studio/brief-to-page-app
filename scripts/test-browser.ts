@@ -86,9 +86,16 @@ try {
     await page.getByText('Nothing drafted yet.').waitFor();
     await page.getByRole('button',{name:'RSS research',exact:true}).waitFor();
     for(const label of ['RSS research','Find ideas','Research only · no AI']){const bounds=await page.getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.height>=44&&bounds.width>=150);}
-    if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-desktop.png',fullPage:true});
+    if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-desktop.png',fullPage:true});
     assert.equal(await page.getByText('The Best Everyday Essentials',{exact:false}).count(),0);
     const click=(name:string)=>page.getByRole('button',{name,exact:true}).first().click();
+    await page.getByRole('button',{name:'Collapse sidebar'}).click();await page.getByRole('button',{name:'Expand sidebar'}).waitFor();assert.equal(await page.evaluate(()=>localStorage.getItem('brief_to_page_sidebar_collapsed_v1')),'true');
+    if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-collapsed.png'});
+    await page.getByRole('button',{name:'Expand sidebar'}).click();await page.getByRole('button',{name:'Collapse sidebar'}).waitFor();
+    await click('RSS feeds');await page.getByRole('region',{name:'RSS research workspace'}).waitFor();await click('RSS research');
+    await click('Find article ideas');await page.getByRole('region',{name:'Niche idea discovery'}).waitFor();await click('Find ideas');
+    assert.equal(research,0);assert.equal(writes,0);
+
     await click('SEO & GEO');await page.getByRole('heading',{name:'SEO & GEO',exact:true}).waitFor();
     await page.getByText('No article content to review.',{exact:false}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Apply safe SEO fixes (0)',exact:true}).isEnabled(),false);
@@ -96,17 +103,17 @@ try {
     await click('Themes');await page.getByText('Article Themes & Connectors',{exact:true}).waitFor();
     await click('Write');await page.getByText('Nothing drafted yet.').waitFor();
 
-    assert.equal(await page.getByLabel('Writing skill').count(),0);
+    assert.equal(await page.getByLabel('Writing skill',{exact:true}).count(),0);
     await click('Advanced settings');
     assert.equal(await page.getByLabel('Target length').inputValue(),'0');
-    assert.equal(await page.getByLabel('Writing skill').inputValue(),'auto');
+    assert.equal(await page.getByLabel('Writing skill',{exact:true}).inputValue(),'auto');
     assert.equal(await page.getByLabel('Article format').inputValue(),'auto');
     await click('Advanced settings');
     await click('Find ideas');await page.getByLabel('Niche to research').fill('Riding gear');await click('Search for ideas');
     await page.getByText('Fixture source ↗',{exact:true}).waitFor();await click('Use this idea');
     assert.equal(await page.getByLabel('Article topic').inputValue(),'How to choose Riding gear: what to check before buying');await page.getByText(/reviewable source lead\(s\) carried into/).waitFor();
     await click('RSS research');await click('Browse feeds');await page.getByLabel('Library category').selectOption('Technology & software');await page.getByRole('button',{name:'Add Android Developers Blog'}).click();await page.getByRole('button',{name:'Saved Android Developers Blog'}).waitFor();
-    if(process.env.BRIEF_CAPTURE_DIR){await page.getByText('Source library',{exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-rss.png'});}
+    if(process.env.BRIEF_CAPTURE_DIR){await page.getByText('Source library',{exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-rss.png'});}
     await page.getByRole('button',{name:'Remove Android Developers Blog'}).click();await click('Browse feeds');await page.getByLabel('Feed name').fill('Feed One');await page.getByLabel('Category (optional)').fill('Mobility');await page.getByLabel('RSS / Atom URL').fill('https://publisher-one.example.org/feed.xml');await click('Save feed');
     await page.getByLabel('Feed name').fill('Feed Two');await page.getByLabel('Category (optional)').fill('Technology');await page.getByLabel('RSS / Atom URL').fill('https://publisher-two.example.org/feed.xml');await click('Save feed');await page.getByLabel('Research category').selectOption('Mobility');await click('Refresh category');await page.getByText('Topic queue · 1 distinct source articles',{exact:true}).waitFor();await page.getByLabel('Research category').selectOption('all');await click('Refresh all feeds');
     await page.getByText('Topic queue · 1 distinct source articles',{exact:true}).waitFor();await click('Research this topic');
@@ -132,7 +139,7 @@ try {
     const exported=await download;assert.ok(exported.suggestedFilename().endsWith('.html'));assert.doesNotMatch(await readFile((await exported.path())!,'utf8'),/upload\.wikimedia\.org\/mock\.jpg|PENDING VISUAL & RIGHTS REVIEW/);
     await click('Open in Editor');
     await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
-    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-editor.png'});}
+    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-editor.png'});}
     await page.getByText('Auto-preview images · 1 pending visual and rights review',{exact:true}).waitFor();
     const pendingSaved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('found_forward_saved_drafts_v1')||'[]').find((d:any)=>d.article.id==='browser-test')?.article);
     assert.equal((await pendingSaved()).featuredImageUrl,'');
@@ -154,12 +161,15 @@ try {
     assert.ok(await page.locator('input,textarea').evaluateAll(fields=>fields.some(el=>(el as HTMLInputElement).value==='Browser test article')));
     await click('Write');
     await page.setViewportSize({width:390,height:844});
-    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-mobile.png',fullPage:true});}
+    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-mobile.png',fullPage:true});}
     for(const label of ['Write','Editor','SEO & GEO','Themes','AI & Research']){const bounds=await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390);}
+    await page.getByRole('button',{name:'Open workspace menu'}).click();await page.getByRole('button',{name:/Open saved drafts/}).waitFor();
+    if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-mobile-menu.png'});
+    await page.getByRole('button',{name:'Close workspace menu'}).click();
     await click('RSS research');await page.getByRole('region',{name:'RSS research workspace'}).waitFor();await click('RSS research');
     await page.getByLabel('Article topic').fill('A different article');
     await click('Advanced settings');
-    await page.getByLabel('Writing skill').selectOption('technical_authority');
+    await page.getByLabel('Writing skill',{exact:true}).selectOption('technical_authority');
     await page.getByLabel('Article format').selectOption('explainer_guide');
     await click('Research & Write');
     await page.getByText('Writing...',{exact:true}).first().waitFor();
@@ -245,7 +255,7 @@ try {
     await click('SEO review');
     await page.getByRole('heading',{name:'SEO & GEO',exact:true}).waitFor();
     await page.getByText('Publication readiness',{exact:true}).waitFor();
-    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-ui-seo.png'});}
+    if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-seo.png'});}
     await page.getByRole('region',{name:'Local publication readiness'}).waitFor();
     await click('Write');
     await page.getByLabel('Article topic').fill('Blocked search example');

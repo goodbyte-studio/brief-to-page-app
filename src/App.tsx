@@ -122,6 +122,7 @@ export default function App() {
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('desktop');
   const [prefillTopic, setPrefillTopic] = useState<string>('');
+  const [composerTool,setComposerTool]=useState<{kind:'rss'|'ideas'|'brief';sequence:number}|undefined>();
 
   // Persistent Custom & Local AI Config (localStorage + disk data/ai-config.json)
   const [aiConfig, setAiConfig] = useState<ClientAiConfig>(() => loadLocalAiConfig());
@@ -934,6 +935,9 @@ export default function App() {
       <Header
         activeTab={activeTab}
         studioSubTab={studioSubTab}
+        hubSubTab={hubSubTab}
+        onOpenResearch={view=>{setHubSubTab(view);setActiveTab('ai')}}
+        onOpenComposerTool={kind=>{setActiveTab('auto');setComposerTool(prev=>({kind,sequence:(prev?.sequence||0)+1}))}}
         onOpenStudio={view=>{setStudioSubTab(view);setActiveTab('studio')}}
         onOpenDrafts={() => setIsDraftsModalOpen(true)}
         draftCount={savedDrafts.length}
@@ -942,7 +946,11 @@ export default function App() {
         onOpenPublishModal={() => setIsExportModalOpen(true)}
       />
 
-      <main className="flex-1 w-full">
+      <main id="studio-workspace" className="studio-main flex-1 w-full" tabIndex={-1}>
+        <div className="workbench-context" aria-label="Current workspace">
+          <div><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeTab==='auto'?'Write':activeTab==='editor'?'Editor':activeTab==='studio'?(studioSubTab==='seo'?'SEO & GEO':'Themes'):hubSubTab==='browser'?'Web sources':hubSubTab==='stores'?'Store products':hubSubTab==='skills'?'Writing skills':'AI & Research'}</strong></div>
+          <div className="workbench-context-status">{currentArticle.sections.length? <span title={currentArticle.title}>{currentArticle.title||'Untitled draft'}</span>:<span>No article open</span>}<span className="workbench-context-badge">{savedDrafts.length} saved</span></div>
+        </div>
         {saveFailed && <div role="alert" className="bg-amber-50 px-4 py-3 text-sm text-amber-900 text-center">
           Browser storage is unavailable, full, or contains unreadable data. Existing drafts have not been replaced. Download a backup before switching or closing. <button type="button" onClick={handleDownloadDraftBackup} className="ml-2 underline font-semibold">Download draft backup</button>
         </div>}
@@ -952,6 +960,7 @@ export default function App() {
             mediaSearchState={candidatePlans[currentArticle.id]?.status}
             onSearchVisuals={()=>void requestMediaPlan(currentArticle)}
             currentDraft={currentArticle}
+            composerTool={composerTool}
             prefillTopic={prefillTopic}
             onConsumePrefill={() => setPrefillTopic('')}
             aiConfig={aiConfig}
@@ -1254,7 +1263,7 @@ export default function App() {
             {currentArticle.pendingArticleMedia&&<PendingMediaReview article={currentArticle} onApprove={(itemId)=>{try{const article=currentArticleRef.current;const result=approvePendingMedia(article,article.pendingArticleMedia!,itemId,true);replaceCurrentArticle(()=>({...result.article,pendingArticleMedia:result.pending,...(result.article.featuredImageUrl?{pendingSourceImage:undefined}:{})}));showToast('Reviewed image added with credit');}catch(e:any){showToast(e?.message||'Image review could not be saved');}}} onReject={(itemId)=>replaceCurrentArticle(article=>({...article,pendingArticleMedia:rejectPendingMedia(article.pendingArticleMedia!,itemId)}))}/>}
             {candidatePlans[currentArticle.id]&&<MediaCandidateReview key={currentArticle.id} article={currentArticle} state={candidatePlans[currentArticle.id]} onRefresh={()=>void requestMediaPlan(currentArticle)} onPreviewSource={lead=>{try{const active=currentArticleRef.current;const plan=candidatePlans[active.id]?.plan;if(!plan?.sourceLeads?.some(item=>item.imageUrl===lead.imageUrl&&item.sourceUrl===lead.sourceUrl)||!sourcePreviewAllowed(active,lead))throw Error('Source or draft changed; refresh image suggestions.');replaceCurrentArticle(prev=>({...prev,pendingSourceImage:lead}));showToast('Source image shown in draft preview only');}catch(e:any){showToast(e?.message||'Image could not be previewed');}}} onApply={(slot,url,approved)=>{try{const plan=candidatePlans[currentArticle.id]?.plan;if(!plan)return;const next=applyReviewedMedia(currentArticleRef.current,plan,slot,url,approved);replaceCurrentArticle(()=>next);showToast('Reviewed image added with credit');}catch(e:any){showToast(e?.message||'Image could not be added');}}}/>}
             {editorLayout === 'split' ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="studio-editor-panes grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-6 space-y-5">
                   <ArticleDetails
                     article={currentArticle}
@@ -1365,6 +1374,7 @@ export default function App() {
         {activeTab === 'ai' && (
           <LocalAiWebHub
             initialSubTab={hubSubTab}
+            onSubTabChange={setHubSubTab}
             config={aiConfig}
             onChangeConfig={handleChangeAiConfig}
             writingSkills={allWritingSkills}

@@ -4,9 +4,10 @@ import type {RssLead} from '../server/rssFeed';
 import {loadRssWorkspace,mergeWorkspaceLeads,normalizeSavedFeed,feedsInCategory,leadsInCategory,RSS_WORKSPACE_KEY,type SavedFeed} from '../utils/rssWorkspace';
 import {FEED_DIRECTORY,FEED_DIRECTORY_CATEGORIES} from '../constants/feedDirectory';
 import type {NicheIdea} from '../server/nicheIdeas';
-export function RssIdeasDrawer({onChoose,disabled}:{onChoose:(idea:NicheIdea)=>void;disabled:boolean}){
+export function RssIdeasDrawer({onChoose,disabled,openSignal=0}:{onChoose:(idea:NicheIdea)=>void;disabled:boolean;openSignal?:number}){
  const [open,setOpen]=useState(false),[workspace,setWorkspace]=useState(()=>loadRssWorkspace(localStorage)),[name,setName]=useState(''),[url,setUrl]=useState(''),[status,setStatus]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const request=useRef<AbortController|null>(null);
+ useEffect(()=>{if(openSignal>0)setOpen(true);},[openSignal]);
  const [library,setLibrary]=useState(false),[customOpen,setCustomOpen]=useState(true),[directoryCategory,setDirectoryCategory]=useState('all'),[category,setCategory]=useState('all'),[customCategory,setCustomCategory]=useState('');
  const savedCategories=[...new Set(workspace.feeds.flatMap(f=>f.categories||[]))].sort();
  const scopedFeeds=feedsInCategory(workspace.feeds,category),scopedLeads=leadsInCategory(workspace.leads,workspace.feeds,category);

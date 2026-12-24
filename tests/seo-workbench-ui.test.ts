@@ -43,11 +43,11 @@ test('safe local fixes are exact missing fields from actual input; AI-generated 
  assert.equal(safeAuditAction({...item,fixType:'enable_toc'},{...missing,sections:[]}),undefined);
 });
 test('header has distinct SEO/GEO and Themes destinations and only the active view is marked current',()=>{
- const html=renderToStaticMarkup(React.createElement(Header,{activeTab:"studio",studioSubTab:"themes",onOpenStudio:noop,onChangeTab:noop,onOpenDrafts:noop,onDownloadHtml:noop,onOpenPublishModal:noop,draftCount:0}));
+ const html=renderToStaticMarkup(React.createElement(Header,{activeTab:"studio",studioSubTab:"themes",hubSubTab:"engine",onOpenResearch:noop,onOpenComposerTool:noop,onOpenStudio:noop,onChangeTab:noop,onOpenDrafts:noop,onDownloadHtml:noop,onOpenPublishModal:noop,draftCount:0}));
  assert.match(html,/SEO &amp; GEO/);
  assert.match(html,/>Themes</);
  assert.doesNotMatch(html,/SEO &amp; Themes/);
  const nav=html.match(/<nav[^>]*>[\s\S]*?<\/nav>/)?.[0]||'';
  assert.equal((nav.match(/aria-current="page"/g)||[]).length,1);
- assert.match(nav,/aria-current="page"[^>]*>[\s\S]*?<span>Themes<\/span>/);
+ assert.match(nav,/aria-current="page"[^>]*>[\s\S]*?<span[^>]*>Themes<\/span>/);
 });

@@ -1,9 +1,10 @@
 import {Lightbulb,ChevronDown} from 'lucide-react';
 import React,{useRef,useState,useEffect} from 'react';
 import type {NicheIdeasReport,NicheIdea} from '../server/nicheIdeas';
-export function NicheIdeasDrawer({initialTopic,onChoose,disabled}:{initialTopic:string;onChoose:(idea:NicheIdea)=>void;disabled:boolean}){
+export function NicheIdeasDrawer({initialTopic,onChoose,disabled,openSignal=0}:{initialTopic:string;onChoose:(idea:NicheIdea)=>void;disabled:boolean;openSignal?:number}){
  const [open,setOpen]=useState(false),[niche,setNiche]=useState(''),[busy,setBusy]=useState(false),[report,setReport]=useState<NicheIdeasReport|null>(null),[message,setMessage]=useState('');
  const request=useRef<AbortController|null>(null);
+ useEffect(()=>{if(openSignal>0){setOpen(true);if(initialTopic)setNiche(initialTopic.slice(0,140));}},[openSignal]);
  useEffect(()=>()=>request.current?.abort(),[]);
  const search=async()=>{
    if(request.current||niche.trim().length<3)return;
