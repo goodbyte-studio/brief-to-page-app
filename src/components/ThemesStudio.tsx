@@ -311,10 +311,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
       setBuilderFeedback({ type: 'error', text: 'Enter a theme name (at least 2 characters) before saving.' });
       return;
     }
-    if (!htmlTemplate.trim()) {
-      setBuilderFeedback({ type: 'error', text: 'Paste or build an HTML template first.' });
-      return;
-    }
+    // Optional HTML: a website profile can reuse the built-in article layout.
 
     if(siteBaseUrl.trim()&&!normalizedSiteBase(siteBaseUrl)){setBuilderFeedback({type:'error',text:'Enter a valid HTTPS website base URL without credentials, query or fragment.'});return;}
     setBusyAction('saving');
@@ -493,7 +490,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
                 className="h-9 px-4 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add New Theme</span>
+                <span>Add Add Website</span>
               </button>
             </div>
           </div>
@@ -663,7 +660,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
             <div className="bg-white border border-[#e5e7eb] rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[#202124]">
-                  {editingId ? 'Edit Saved Theme' : 'Create New Article Theme'}
+                  {editingId ? 'Edit Saved Theme' : 'Add Website / Article Theme'}
                 </h2>
                 <div className="flex items-center gap-2">
                   <button
@@ -752,7 +749,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
               {/* Quick Generate Theme with AI */}
               <div className="p-3.5 bg-[#f8fafc] border border-[#e5e7eb] rounded-xl space-y-2">
                 <label className="block text-xs font-semibold text-[#202124]">
-                  Optional: Generate a Brand-New Theme from a Description
+                  Optional: Generate a Brand-Add Website from a Description
                 </label>
                 <div className="flex gap-2">
                   <input

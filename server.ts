@@ -1,3 +1,4 @@
+import {sendFoundForward,selectPublisher} from './src/server/foundForwardPublisher';
 import {createGatewayCredentialVault} from './src/server/gatewayCredentialVault';
 import {selectGatewayCredential} from './src/server/gatewayConnection';
 import {gitAvailable} from './scripts/git-update-transport.mjs';
@@ -1646,6 +1647,15 @@ Return valid JSON adhering to this exact schema:
 // -------------------------------------------------------------
 // 4. DIRECT INFINITYFREE FTP UPLOAD & DEPLOYMENT
 // -------------------------------------------------------------
+app.post('/api/found-forward/publish', async (req,res)=>{
+  const host=req.headers.host||'';
+  if (!/^(?:127\.0\.0\.1|localhost):[0-9]+$/.test(host) ||
+      req.headers.origin !== 'http://'+host || !req.is('application/json'))
+    return res.status(403).json({error:'Local studio origin required.'});
+  try {const {base,token}=selectPublisher(req.body,process.env);res.json(await sendFoundForward(req.body,token,fetch,base));}
+  catch(err){res.status(400).json({error:err instanceof Error?err.message:'Publishing failed.'});}
+});
+
 app.post('/api/ftp/test', async (req, res) => {
   const { host = 'ftpupload.net', port = 21, user, password } = req.body;
   if (!user || !password) {

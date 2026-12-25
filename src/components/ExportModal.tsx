@@ -41,7 +41,7 @@ interface ExportModalProps {
   onDownloadStandaloneTool: () => void;
 }
 
-type Tab = 'direct_upload' | 'zip_bundle' | 'htaccess' | 'manual_snippets';
+type Tab = 'found_forward' | 'direct_upload' | 'zip_bundle' | 'htaccess' | 'manual_snippets';
 
 const FTP_STORAGE_KEY = 'found_forward_ftp_settings_v1';
 
@@ -58,6 +58,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [checklist, setChecklist] = useState<{ [key: string]: boolean }>({});
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
 
+  const [ffReady,setFfReady]=useState(false);
+  const [ffBusy,setFfBusy]=useState(false);
+  const [ffStatus,setFfStatus]=useState('');
+  useEffect(()=>{setFfReady(false);setFfStatus('');},[isOpen,article,activeTheme]);
   // FTP Upload state (password is kept strictly in memory, never saved to localStorage)
   const [ftpHost, setFtpHost] = useState('ftpupload.net');
   const [ftpPort, setFtpPort] = useState('21');
@@ -272,6 +276,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     }
   };
 
+  const isFoundForward=normalizedArticleDirectory(article.articleDirectory)==='blog'&&/^https:\/\/[^/]+$/.test(base)&&Boolean(activeTheme?.siteBaseUrl&&activeTheme.siteBaseUrl.replace(/\/$/,'')===base);
+  const publishFF=async(operation:'check'|'publish')=>{
+    if(!isFoundForward||ffBusy||(operation==='publish'&&(!ffReady||!reviewConfirmed)))return;
+    setFfBusy(true);setFfStatus('Checking verified destination…');
+    try{
+      const html=generateArticleHtml({...article,standaloneCss:true,floatingAffiliateBar:false},activeTheme);
+      const res=await fetch('/api/found-forward/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        schema:'brief-found-forward-v1',site:base,operation,confirmed:reviewConfirmed,slug,canonical:url,html,title:article.title,description:article.description,
+        category:article.category,author:article.author,date:article.date,readTime:article.readTime,tags:article.tags||[]})});
+      const data=await res.json();if(!res.ok||!data.ok)throw Error(data.error||'Website publisher unavailable.');
+      setFfReady(operation==='check');setFfStatus(operation==='check'?'Available. Review the article then click Publish.':'Published: '+data.canonical);
+    }catch(err){setFfReady(false);setFfStatus(err instanceof Error?err.message:'Website publisher unavailable.');}
+    finally{setFfBusy(false);}
+  };
   const toggleCheck = (id: string) => {
     setChecklist((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -339,6 +357,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         {/* Tab switcher */}
         <div className="px-6 pt-2 border-b border-[#e5e7eb] bg-white flex gap-1 overflow-x-auto no-scrollbar text-xs">
           {[
+            { id: 'found_forward' as Tab,label:'Website publisher',icon:UploadCloud },
             { id: 'zip_bundle' as Tab, label: 'Complete Bundle (.zip)', icon: Archive },
             { id: 'manual_snippets' as Tab, label: 'Snippets & Checklist', icon: FileCode },
           ].map((tab) => {
@@ -380,6 +399,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
             </div>
           )}
+          {activeTab==='found_forward'&&<div className="space-y-4">
+            <h4 className="font-semibold text-base">Publish to selected website</h4>
+            <p>Fixed destination: {isFoundForward?url:'Choose a saved website profile with an HTTPS origin and blog directory.'}</p>
+            <p>Uses the separately installed compatible private HTTPS publisher at the exact saved origin. No FTP password in this browser. ZIP export stays available if the host blocks automation.</p>
+            <button disabled={!isFoundForward||ffBusy} onClick={()=>publishFF('check')} className="border rounded px-3 py-2 disabled:opacity-40">Check destination &amp; slug</button>
+            <label className="flex gap-2"><input type="checkbox" disabled={!ffReady||ffBusy} checked={reviewConfirmed} onChange={e=>setReviewConfirmed(e.target.checked)}/>I reviewed the exact article, links, rights and destination, and approve publishing it.</label>
+            <button disabled={!ffReady||!reviewConfirmed||ffBusy} onClick={()=>publishFF('publish')} className="bg-[#173a36] text-white rounded px-3 py-2 disabled:opacity-40">Publish to website</button>
+            <p role="status">{ffStatus}</p>
+          </div>}
           {/* TAB 1: DIRECT FTP UPLOAD */}
           {activeTab === 'direct_upload' && (
             <div className="space-y-4">

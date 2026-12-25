@@ -1188,8 +1188,10 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
     });
   }
 
-  const styleTag = data.standaloneCss
-    ? `<style>\n${generateFoundForwardCss()}\n</style>`
+  const siteBrand = theme?.id === "found-forward-live";
+  const siteCss = generateFoundForwardCss() + (siteBrand ? "\n:root{--ink:#242323;--cream:#f8f4ec;--paper:#fffdf8;--coral:#aa4d3f} .journal-nav a{text-decoration:none}" : "");
+  const styleTag = data.standaloneCss || siteBrand
+    ? `<style>\n${siteCss}\n</style>`
     : `<link rel="stylesheet" href="blog.css">`;
 
   return `<!doctype html>
@@ -1230,6 +1232,7 @@ ${schemaMarkup}
   ${styleTag}
 </head>
 <body id="article-top">
+  ${siteBrand?'<header class="journal-header"><a class="brand" href="../index.html">Found &amp; Forward</a><nav class="journal-nav" aria-label="Primary"><a href="../index.html">Home</a><a href="index.html">Journal</a></nav></header>':''}
   <main class="journal-main">
     <article class="article" data-brief-layout="${layout.preset}">
 
