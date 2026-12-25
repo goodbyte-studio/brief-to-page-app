@@ -15,7 +15,13 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
-      - run: npm run lint && npm test && npm run build
+      - name: Build and run all local and browser-gated tests
+        run: |
+          npm run lint
+          npm run build
+          export BROWSER_EXECUTABLE="$(command -v google-chrome || command -v chromium)"
+          test -n "$BROWSER_EXECUTABLE"
+          npm test
       - name: Browser approval and website profile
         run: node --import tsx scripts/test-found-forward-ui.ts
       - name: Verify staging-only PHP bridge
