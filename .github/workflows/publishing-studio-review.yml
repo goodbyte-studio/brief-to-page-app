@@ -1,0 +1,33 @@
+name: Publishing Studio verified review
+on:
+  push:
+    branches: [review/publishing-studio]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      BROWSER_EXECUTABLE: /usr/bin/google-chrome
+      BRIEF_CAPTURE_DIR: /tmp/brief-publishing-captures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Full regression suite including Chrome
+        run: npm test
+      - name: Existing Write workflow regression
+        run: mkdir -p "$BRIEF_CAPTURE_DIR" && npm run test:browser
+      - name: Save native browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brief-publishing-studio-native-review
+          path: /tmp/brief-publishing-captures/
+          retention-days: 7
