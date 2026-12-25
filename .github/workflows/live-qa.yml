@@ -1,0 +1,63 @@
+name: Published site and managed ZIP QA
+on:
+  push:
+    branches: [review/publishing-site-live]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify official main ZIP adopts exact managed source
+        shell: bash
+        run: |
+          curl -L --fail --max-time 90 --silent --show-error https://github.com/goodbyte-studio/brief-to-page-app/archive/refs/heads/main.zip -o main.zip
+          unzip -q main.zip
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {adoptCurrentSource,readInstalledCommit} from './brief-to-page-app-main/scripts/studio-update.mjs';
+          const projectRoot='./brief-to-page-app-main';
+          const commit='4fff5fe468db118cbca0fd05416829e6971054e5';
+          assert.equal(await adoptCurrentSource({projectRoot,commit,transport:'git'}),true);
+          assert.equal(await readInstalledCommit(projectRoot),commit);
+          console.log('Official main.zip verified and adopted exact managed commit '+commit);
+          JS
+      - run: npm install --no-save playwright@1.51.1
+      - name: Verify live site and capture actual responsive screenshots
+        shell: bash
+        run: |
+          mkdir -p screenshots
+          cat > qa.cjs <<'SCRIPT'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+            try{
+              for(const width of [1440,390,320]){
+                const page=await browser.newPage({viewport:{width,height:844}});
+                const response=await page.goto('https://goodbyte-studio.github.io/brief-to-page-app/',{waitUntil:'networkidle'});
+                assert.equal(response.status(),200);
+                assert.match(await page.title(),/Local Publishing Studio/);
+                assert.match(await page.locator('h1').innerText(),/Bring your article/);
+                assert.ok(await page.getByText('Runs on your computer · Node.js required · AI optional').isVisible());
+                for(const img of await page.locator('img').all()){await img.scrollIntoViewIfNeeded();await img.evaluate(el=>el.decode());}
+                const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth,images:[...document.images].map(i=>({src:i.getAttribute('src'),width:i.naturalWidth}))}));
+                console.log(width,JSON.stringify(size));assert.ok(size.document<=width+1);assert.ok(size.images.every(i=>i.width>0));
+                assert.equal(await page.locator('.actions a.button').first().getAttribute('href'),'https://github.com/goodbyte-studio/brief-to-page-app/archive/refs/heads/main.zip');
+                await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'screenshots/live-publishing-'+width+'.png',fullPage:true});
+                await page.close();
+              }
+            } finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1})
+          SCRIPT
+          node qa.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-publishing-product-site
+          path: screenshots/
+          retention-days: 7
