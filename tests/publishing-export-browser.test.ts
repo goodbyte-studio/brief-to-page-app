@@ -10,6 +10,8 @@ import type { ArticleData } from '../src/types';
 test('standalone supplied article export fits mobile, preserves text, hides ad placeholders and executes no injected script',{skip:!process.env.BROWSER_EXECUTABLE},async()=>{
  const body='A practical paragraph with a useful example and a clear explanation. '.repeat(10)+' VeryLongUnbrokenToken'.repeat(40);
  const article:ArticleData={...STARTER_TEMPLATES[0],title:'A useful source-backed blog',author:'Writer',date:'2026-12-24',description:'A practical explanation.',canonicalBase:'https://example.org',articleDirectory:'guides',standaloneCss:true,reserveAdSlots:true,adSlotsOverride:'on',floatingAffiliateBar:false,featuredImageUrl:'',sections:Array.from({length:6},(_,i)=>({id:'section-'+i,type:'heading_text' as const,heading:'Explanation '+i,body}))};
+ article.sections[0].body+='\n\n| Feature | Details | Source |\n| --- | ---: | --- |\n| Screen | User supplied 15 inches | [Official](https://publisher.org/source) |\n| Weight | 1.2 kg | No reference supplied |';
+ article.publicationOrigin='supplied';
  article.sections[5].body+=' <img src=x onerror="window.injected=1"><script>window.injected=1</script>';
  article.sections.push({id:'table',type:'comparison_table',heading:'Compare options',comparisonRows:[{id:'row',item:'Option',bestFor:'Use case',price:'',verdict:'Provided evidence',url:'javascript:alert(1)',imageUrl:'data:text/html,<script>window.injected=1</script>'}]});
  const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,headless:true});
@@ -25,6 +27,11 @@ test('standalone supplied article export fits mobile, preserves text, hides ad p
    assert.ok(dimension.ad.length>0); assert.ok(dimension.ad.every(a=>a.hidden&&a.height===0));
    assert.equal(dimension.injected,undefined);
    assert.equal(await page.locator('h1').count(),1);
+   assert.deepEqual(await page.locator('table.authored-table th').allTextContents(),['Feature','Details','Source']);
+   assert.deepEqual(await page.locator('table.authored-table tbody tr').count(),2);
+   assert.equal(await page.locator('table.authored-table tbody tr').first().locator('td').nth(1).innerText(),'User supplied 15 inches');
+   assert.equal(await page.locator('table.authored-table a').getAttribute('href'),'https://publisher.org/source');
+   assert.equal(await page.locator('.authored-table-wrap').evaluate(el=>el.scrollWidth>=el.clientWidth),true);
    assert.equal(await page.locator('a[href^="javascript:"],img[src^="data:text/html"]').count(),0);
    assert.equal(await page.locator('script:not([type="application/ld+json"])').count(),0);
    assert.deepEqual(errors,[]);

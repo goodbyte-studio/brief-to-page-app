@@ -117,7 +117,7 @@ export function preparePublishingReview(original: ArticleData, options: Publishi
   if(review.updates.affiliateDisclosure===true&&!article.affiliateDisclosure){
     article.affiliateDisclosure=true;changes.push('Added an affiliate disclosure because an affiliate tag was supplied.');
   }
-  const checks=localPublicationReview(article).checks.map(check=>check.label==='Claims and editorial review'
+  const checks=localPublicationReview(article).checks.map(check=>check.label==='Claims and editorial review'&&article.publicationOrigin!=='supplied'
     ? {label:check.label,ok:false,detail:'Review factual claims against your supplied sources. No automated fact verification or template-driven FAQ/word-count requirement.'}
     : check.label==='Source evidence'?{...check,detail:'Source URLs are supplied, not independently verified in this publishing step. Check claim support.'}:check);
   return {article,changes,checks,schema:buildAndValidateArticleSchema(article),metrics:extractArticleMetrics(article)};

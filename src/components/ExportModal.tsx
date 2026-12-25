@@ -110,7 +110,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const url = articlePermalink(article)||'Website not configured';
   const editorialReview = reviewDraft(article);
   const readyChecks=localPublicationReview(article).checks;
-  const reviewFlags = [...new Set([...editorialReview.issues, ...editorialReview.notes,...readyChecks.filter(c=>!c.ok).map(c=>c.label+': '+c.detail)])];
+  const supplied=article.publicationOrigin==='supplied';
+  const reviewFlags = [...new Set([...editorialReview.issues, ...(supplied?[]:editorialReview.notes),...readyChecks.filter(c=>!c.ok&&(!supplied||c.label!=='Mobile preview')).map(c=>c.label+': '+c.detail)])];
+  const manualNotes=supplied?[...new Set([...editorialReview.notes, 'Manually verify the claims and source support, then inspect the mobile preview. No length, FAQ or summary template is required.'])]:[];
 
   const articleHtml = generateArticleHtml(article, activeTheme);
   const standaloneHtml = generateArticleHtml({ ...article, standaloneCss: true }, activeTheme);
@@ -320,7 +322,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         <div className="px-4 sm:px-6 py-3 border-b border-[#e5e7eb] bg-white shrink-0">
-          <details open={reviewFlags.length>0} className="text-xs">
+          <details open={reviewFlags.length>0||manualNotes.length>0} className="text-xs">
             <summary className="flex items-center gap-2 cursor-pointer select-none font-semibold text-[#202124]">
               {reviewFlags.length ? <AlertCircle className="w-4 h-4 text-[#b06000]" /> : <Check className="w-4 h-4 text-[#137333]" />}
               <span>Publication review</span>
@@ -331,6 +333,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             {reviewFlags.length > 0 && <ul className="list-disc ml-4 mt-2 space-y-1 text-[#3c4043] max-h-32 overflow-y-auto">
               {reviewFlags.map((flag, i) => <li key={i}>{flag}</li>)}
             </ul>}
+            {!!manualNotes.length&&<div className="mt-2 text-[#5f6368]"><strong>Manual editorial checks (not automated blockers)</strong><ul className="list-disc ml-4 mt-1 space-y-1 max-h-24 overflow-y-auto">{manualNotes.map((note,i)=><li key={i}>{note}</li>)}</ul></div>}
           </details>
         </div>
         {/* Tab switcher */}

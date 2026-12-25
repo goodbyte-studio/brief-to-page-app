@@ -35,6 +35,11 @@ test('actual input-first workspace creates a complete editable local draft and d
  await page.setViewportSize({width:1440,height:900});
  await studio.getByRole('button',{name:'Create page draft'}).click();
  await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
+ await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Export kit',exact:true}).click();
+ await page.getByText('Manual editorial checks (not automated blockers)',{exact:true}).waitFor();
+ const publicationReview=page.locator('details').filter({hasText:'Publication review'}).first();
+ assert.doesNotMatch(await publicationReview.innerText(),/The response is incomplete|Provide a direct answer in a short takeaways section|Include reader questions with useful answers/);
+ await page.getByRole('button',{name:'Close publish dialog'}).click();
  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('found_forward_saved_drafts_v1')||'[]').find((entry:any)=>entry.article?.publicationOrigin==='supplied')?.article);
  assert.equal(stored.title,'A practical workshop guide');assert.equal(stored.publicationNotes,'LOCAL PRIVATE RESEARCH NOTE');
  assert.equal(stored.featuredImageCredit.author,'Fixture author');assert.match(stored.featuredImageUrl,/^data:image\/webp/);

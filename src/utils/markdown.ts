@@ -46,16 +46,67 @@ function formatInline(text:string):string {
  return result+emphasis(text.slice(last));
 }
 
+export type AuthoredPipeTable={headers:string[];rows:string[][];align:Array<'left'|'center'|'right'>;next:number};
+
+/** Strict, bounded Markdown pipe-table grammar. Keep all original columns,
+ * including empty data cells. Quotes, fences and malformed rows never get
+ * coerced into a different table or mapped to invented product fields. */
+function pipeCells(raw:string):string[]|undefined {
+ if(/^\s{4}|^\t|^\s*>/.test(raw)||!raw.includes('|'))return;
+ const line=raw.trim();
+ const cells:string[]=[];let cell='',ticks=0,pipeCount=0;
+ for(let i=0;i<line.length;i++){
+   const ch=line[i];
+   if(ch==='\\'&&line[i+1]==='|'){cell+='|';i++;continue;}
+   if(ch==='`'){
+     let n=1;while(line[i+n]==='`')n++;
+     if(!ticks)ticks=n;else if(ticks===n)ticks=0;
+     cell+='`'.repeat(n);i+=n-1;continue;
+   }
+   if(ch==='|'&&!ticks){cells.push(cell.trim());cell='';pipeCount++;}
+   else cell+=ch;
+ }
+ if(ticks||!pipeCount)return;
+ cells.push(cell.trim());
+ if(line.startsWith('|'))cells.shift();
+ if(line.endsWith('|')&&!line.endsWith('\\|'))cells.pop();
+ return cells;
+}
+
+/** Parse only a complete table with a delimiter and a real data row. */
+export function parseAuthoredPipeTable(lines:readonly string[],start:number):AuthoredPipeTable|undefined {
+ const headers=pipeCells(lines[start]||''),delimiter=pipeCells(lines[start+1]||'');
+ if(!headers||!delimiter||headers.length<2||headers.length>24||delimiter.length!==headers.length||
+   headers.some(cell=>!cell)||delimiter.some(cell=>!/^:?-{3,}:?$/.test(cell)))return;
+ const rows:string[][]=[];
+ let next=start+2;
+ while(next<lines.length&&lines[next].trim()&&lines[next].includes('|')){
+   const cells=pipeCells(lines[next]);
+   if(!cells||cells.length!==headers.length||rows.length>=200)return;
+   rows.push(cells);next++;
+ }
+ if(!rows.length)return;
+ return {headers,rows,next,align:delimiter.map(cell=>cell.startsWith(':')&&cell.endsWith(':')?'center':cell.endsWith(':')?'right':'left')};
+}
+
+function renderAuthoredPipeTable(table:AuthoredPipeTable):string {
+ const cell=(tag:'th'|'td',text:string,i:number)=>'<'+tag+(tag==='th'?' scope="col"':'')+' style="text-align:'+table.align[i]+'">'+formatInline(text)+'</'+tag+'>';
+ return '<div class="comparison-wrap authored-table-wrap" tabindex="0" role="region" aria-label="Article table" style="max-width:100%;overflow-x:auto"><table class="comparison-table authored-table" style="width:100%;min-width:'+Math.max(360,table.headers.length*120)+'px;table-layout:auto"><thead><tr>'+table.headers.map((v,i)=>cell('th',v,i)).join('')+'</tr></thead><tbody>'+table.rows.map(row=>'<tr>'+row.map((v,i)=>cell('td',v,i)).join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+
 export function formatRichText(text:string=''):string {
  if(!text)return '';
  const lines=text.replace(/\r\n?/g,'\n').split('\n'),out:string[]=[];
  let list:'ul'|'ol'|undefined;let fence='',code:string[]=[];
  const endList=()=>{if(list)out.push('</'+list+'>');list=undefined;};
  const endCode=()=>{out.push('<pre><code>'+escapeHtml(code.join('\n'))+'</code></pre>');code=[];fence='';};
- for(const raw of lines){
+ for(let lineIndex=0;lineIndex<lines.length;lineIndex++){
+   const raw=lines[lineIndex];
    const marker=/^\s{0,3}(`{3,}|~{3,})/.exec(raw);
    if(fence){if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length)endCode();else code.push(raw);continue;}
    if(marker){endList();fence=marker[1];continue;}
+   const table=parseAuthoredPipeTable(lines,lineIndex);
+   if(table){endList();out.push(renderAuthoredPipeTable(table));lineIndex=table.next-1;continue;}
    const line=raw.trim();
    const bullet=/^[-•*]\s+(.+)$/.exec(line),ordered=/^(\d+)[.)]\s+(.+)$/.exec(line);
    const kind=bullet?'ul':ordered?'ol':undefined;

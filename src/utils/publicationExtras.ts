@@ -37,8 +37,9 @@ export function localPublicationReview(article:ArticleData):{updates:Partial<Art
  if(!article.slug?.trim()&&title)updates.slug=slugify(title);
  if(words>0&&!article.readTime?.trim())updates.readTime=Math.max(1,Math.ceil(words/220))+' min read';
  const sourced=article.sources?.some(s=>{try{const u=new URL(s.uri);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password}catch{return false}})||false;
+ const supplied=article.publicationOrigin==='supplied';
  const productCards=article.sections.filter(s=>s.type==='product_pick');
- const commercial=['roundup','review','versus'].includes(article.frameworkType||'')||productCards.length>0;
+ const commercial=(!supplied&&['roundup','review','versus'].includes(article.frameworkType||''))||productCards.length>0||article.sections.some(s=>s.comparisonRows?.some(row=>row.url));
  const productRows=article.sections.flatMap(s=>s.comparisonRows||[]).filter(r=>commercial||Boolean(r.url));
  const products=[...productCards.map(s=>({name:s.productName||'Unnamed product',url:s.productUrl,source:s.productSourceUrl,date:s.productSourceDate,type:s.productSourceType,review:s.productLinkReview})),...productRows.map(r=>({name:r.item,url:r.url,source:r.sourceUrl,date:r.sourceDate,type:r.sourceType,review:r.linkReview}))];
  const missingLinks=products.filter(p=>!exactProductLink(p.url)||p.review);
@@ -48,7 +49,7 @@ export function localPublicationReview(article:ArticleData):{updates:Partial<Art
  const relativeMedia=media.filter(m=>typeof m.url==='string'&&m.url.startsWith('/'));
  const draftReview=reviewDraft(article);
  const claimWarnings=[...draftReview.issues,...draftReview.notes];
- const affiliate=Boolean(article.affiliateTag||article.sections.some(s=>/[?&](?:tag|affid)=/i.test(s.productUrl||'')||s.comparisonRows?.some(r=>/[?&](?:tag|affid)=/i.test(r.url||''))));
+ const affiliate=Boolean(article.affiliateTag||article.sections.some(s=>/[?&](?:tag|affid)=/i.test(s.productUrl||'')||s.comparisonRows?.some(r=>/[?&](?:tag|affid)=/i.test(r.url||''))||(supplied&&/\]\(https?:\/\/[^\s)]+[?&](?:tag|affid)=/i.test(s.body||''))));
  if(affiliate&&!article.affiliateDisclosure)updates.affiliateDisclosure=true;
  return {updates,checks:[
   {label:'Descriptive title',ok:Boolean(title),detail:'Use a useful unique title that matches the actual answer.'},
@@ -63,7 +64,7 @@ export function localPublicationReview(article:ArticleData):{updates:Partial<Art
   {label:'Image alt text',ok:media.every(m=>Boolean(m.alt?.trim())),detail:'Add descriptive alt text rather than placeholder copy.'},
   {label:'Standalone media paths',ok:relativeMedia.length===0,detail:relativeMedia.length?`${relativeMedia.length} app-relative image(s) may break outside the studio; replace with a reviewed embedded file or authorized external URL.`:'Embedded files travel with HTML. External URLs still require access and permission.'},
   {label:'Canonical site URL',ok:Boolean(articlePermalink(article)),detail:'Set the correct website profile and article directory before publishing; omit canonical metadata until configured.'},
-  {label:'Claims and editorial review',ok:claimWarnings.length===0,detail:claimWarnings.length?claimWarnings.slice(0,3).join(' '):'No automated prose warnings; manually check factual claims, original wording, pricing and cited evidence.'},
+  {label:'Claims and editorial review',ok:supplied?draftReview.issues.length===0:claimWarnings.length===0,detail:supplied?(!draftReview.issues.length?'Manual verification: check factual claims against your sources. '+draftReview.notes.slice(0,3).join(' '):draftReview.issues.slice(0,3).join(' ')):claimWarnings.length?claimWarnings.slice(0,3).join(' '):'No automated prose warnings; manually check factual claims, original wording, pricing and cited evidence.'},
   {label:'Mobile preview',ok:false,detail:'Manual review: open mobile preview and inspect tables, images, links and paragraph wrapping. Automated checks cannot prove every article fits.'},
   {label:'Affiliate disclosure',ok:!affiliate||article.affiliateDisclosure,detail:'Commercially compensated links require appropriate disclosure.'},
   {label:'Ad spacing (optional)',ok:!resolveArticleAds(article)||planAdPlacements(article).size>0,detail:'Eligible prose boundaries only. Exported hooks stay hidden until configured at site level. Not advertising approval.'}
