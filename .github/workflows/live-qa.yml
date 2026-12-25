@@ -42,7 +42,8 @@ jobs:
                 const response=await page.goto('https://goodbyte-studio.github.io/brief-to-page-app/',{waitUntil:'networkidle'});
                 assert.equal(response.status(),200);
                 assert.match(await page.title(),/Local Publishing Studio/);
-                assert.match(await page.locator('h1').innerText(),/Bring your article/);\n                assert.ok(await page.getByText(/responsive Markdown tables preserve/).isVisible());
+                assert.match(await page.locator('h1').innerText(),/Bring your article/);
+                assert.ok(await page.getByText(/responsive Markdown tables preserve/).isVisible());
                 assert.ok(await page.getByText('Runs on your computer · Node.js required · AI optional').isVisible());
                 for(const img of await page.locator('img').all()){await img.scrollIntoViewIfNeeded();await img.evaluate(el=>el.decode());}
                 const size=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth,images:[...document.images].map(i=>({src:i.getAttribute('src'),width:i.naturalWidth}))}));
