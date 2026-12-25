@@ -4,7 +4,7 @@ declare(strict_types=1);
 // a direct-call test seam only; the HTTP endpoint never accepts it.
 function staged(string $path,string $contents): string {
   $tmp=tempnam(dirname($path),'.ff-publish-');
-  if($tmp===false || file_put_contents($tmp,$contents,LOCK_EX)!==strlen($contents)) {if($tmp)@unlink($tmp);throw new RuntimeException('stage');}
+  if($tmp===false || dirname($tmp)!==dirname($path) || file_put_contents($tmp,$contents,LOCK_EX)!==strlen($contents)) {if($tmp)@unlink($tmp);throw new RuntimeException('stage');}
   chmod($tmp,0644);return $tmp;
 }
 function publishTransaction(array $files,string $article,string $json,string $txt,string $sitemap,array $old,string $journal,string $slug,?callable $replace=null): void {
@@ -22,7 +22,7 @@ function publishTransaction(array $files,string $article,string $json,string $tx
     foreach($staged as $path=>$tmp){
       if($path===$article){
         // Hard-link from same filesystem is atomic and refuses preexisting names.
-        if(!link($tmp,$path))throw new RuntimeException('conflict');
+        if(!@link($tmp,$path))throw new RuntimeException('conflict');
         $changed[]=$path;unlink($tmp);
       }else{
         $i=array_search($path,[$json,$txt,$sitemap],true);

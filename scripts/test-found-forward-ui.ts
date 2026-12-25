@@ -21,6 +21,7 @@ try{
    }
    return route.continue();
   });
+  const blocked=await page.request.post(base+'/api/found-forward/publish',{headers:{Origin:base,'X-Forwarded-For':'127.0.0.1'},data:{}});assert.equal(blocked.status(),403);
   await page.goto(base);
   await page.getByRole('region',{name:'Publishing Studio'}).waitFor();
   await page.locator('textarea[aria-label="Finished article"]').fill('# Synthetic local article\n\nThis is an original local editorial test.\n\n## A heading\n\nSource context.');

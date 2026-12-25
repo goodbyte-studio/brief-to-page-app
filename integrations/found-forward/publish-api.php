@@ -37,8 +37,9 @@ if(!@$doc->loadHTML($html,LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING))fail(400
 $allowed=explode(' ','html head meta title link style script body main article header footer nav section div p h1 h2 h3 h4 h5 h6 aside ol ul li a span strong em b i small time figure figcaption img table thead tbody tfoot tr th td caption blockquote pre code hr br dl dt dd details summary sup sub');
 $canon=0;
 $global=explode(' ','id class title role tabindex aria-label aria-hidden aria-current data-section-id data-field data-source-ids data-brief-layout data-block-role data-block-presentation data-at-a-glance data-product-source-url data-product-source-type data-product-source-date data-product-link-review data-ad-slot data-ad-contract data-ad-state');
-$attrs=['html'=>['lang'],'meta'=>['charset','name','property','content'],'link'=>['rel','href','crossorigin'],'script'=>['type'],'a'=>['href','target','rel'],'img'=>['src','alt','loading','referrerpolicy','width','height','decoding'],'time'=>['datetime'],'th'=>['scope','colspan','rowspan'],'td'=>['colspan','rowspan'],'details'=>['open'],'ol'=>['start']];
-$inlineStyles=['font-size:11px;line-height:1.4','font-size:12px;opacity:.78','font-size:10px;text-transform:uppercase;color:var(--coral);font-weight:700;display:block;letter-spacing:0.06em','color:#2e6a4f;font-weight:600;font-size:12px','color:#b23b2b;font-weight:600;font-size:12px','font-size:10px;color:#55706a;margin-top:3px;font-style:italic','display:flex;align-items:flex-start;gap:10px','font-size:14px;color:var(--ink)','display:block','font-size:13px'];
+$attrs=['html'=>['lang'],'meta'=>['charset','name','property','content'],'link'=>['rel','href','crossorigin'],'script'=>['type'],'a'=>['href','target','rel'],'img'=>['src','alt','loading','referrerpolicy','width','height','decoding'],'time'=>['datetime'],'th'=>['scope','colspan','rowspan'],'td'=>['colspan','rowspan'],'details'=>['open'],'aside'=>['hidden'],'ol'=>['start']];
+$inlineStyles=['font-size:11px;line-height:1.4','font-size:12px;opacity:.78','font-size:10px;text-transform:uppercase;color:var(--coral);font-weight:700;display:block;letter-spacing:0.06em','color:#2e6a4f;font-weight:600;font-size:12px','color:#b23b2b;font-weight:600;font-size:12px','font-size:10px;color:#55706a;margin-top:3px;font-style:italic','display:flex;align-items:flex-start;gap:10px','font-size:14px;color:var(--ink)','display:block','font-size:13px','max-width:100%;overflow-x:auto','text-align:left','text-align:center','text-align:right','width:100%;height:auto;border-radius:8px;display:block;','display:none;height:0;min-height:0;margin:0;padding:0;border:0;'];
+for($i=3;$i<=24;$i++)$inlineStyles[]='width:100%;min-width:'.($i*120).'px;table-layout:auto';
 $trustedStyles=['619e4d892ee8629d09101c56113bd6340f4ac5c62b87f1e936dd53a499199a88','eb0e5da2cf05c3bd842269f7dd83f1d89d02ccccd9a868c36183851139a3f756'];
 function publicUrl(string $value,bool $httpsOnly=false):bool {
   if(preg_match('/[\x00-\x20\x7f\\\\]/',$value))return false;
@@ -71,6 +72,10 @@ foreach($doc->getElementsByTagName('*') as $element){
       } elseif(!publicUrl($v)&&!preg_match('~^(#[A-Za-z0-9_:-]*|(?:\.\./)?(?:index|privacy|about|contact)\.html|[a-z0-9]+(?:-[a-z0-9]+)*\.html)$~D',$v))fail(400,'Unsupported article link');
     }
   }
+  if($name==='a'&&$element->getAttribute('target')==='_blank'){
+    $rel=preg_split('/\s+/',trim($element->getAttribute('rel')),-1,PREG_SPLIT_NO_EMPTY);
+    $element->setAttribute('rel',implode(' ',array_unique(array_merge($rel,['noopener','noreferrer']))));
+  }
 }
 if($canon!==1||$doc->getElementsByTagName('h1')->length!==1||$doc->getElementsByTagName('article')->length!==1)fail(400,'Article requires one canonical, H1 and article element');
 // Reject unexpected processing nodes; normalize through the audited DOM instead
@@ -95,6 +100,7 @@ $html=$normalized;
 // Lock and journal live outside document root. Set an explicit writable private directory.
 $private=getenv('FOUND_FORWARD_PUBLISH_PRIVATE_DIR');
 $root=realpath(__DIR__);
+if(!$root||realpath($_SERVER['DOCUMENT_ROOT']??'')!==$root)fail(503,'Publisher must be installed at the website root');
 if(!is_string($private)||!is_dir($private)||!is_writable($private)||!($privateReal=realpath($private))||$privateReal!==rtrim($private,DIRECTORY_SEPARATOR)||is_link($private)||str_starts_with($privateReal.DIRECTORY_SEPARATOR,$root.DIRECTORY_SEPARATOR))fail(503,'Private publisher directory unavailable');
 $lockPath=$privateReal.'/publish.lock';
 if(is_link($lockPath)||file_exists($lockPath)&&!is_file($lockPath))fail(503,'Invalid publisher lock');
