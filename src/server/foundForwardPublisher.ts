@@ -83,6 +83,13 @@ export async function resolvePinnedAddress(hostname:string,resolver:(host:string
   // Pin one of the validated results, no second DNS resolution or fallback.
   return addresses[0];
 }
+/** Called from a later stream event: never throw outside the request promise. */
+export function settlePublisherResponse(status:unknown,contentType:string,body:Buffer,resolve:(response:Response)=>void,reject:(reason:unknown)=>void) {
+  try {
+    if(typeof status!=='number'||!Number.isInteger(status)||(status!==200&&(status<400||status>599)))throw Error('Unexpected publisher HTTP status.');
+    resolve(new Response(body,{status,headers:{'content-type':contentType}}));
+  } catch(error) { reject(error); }
+}
 export const pinnedHttps:typeof fetch=async(input,init)=>{
   const u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
   if(validatedPublisherOrigin(u.origin)!==u.origin||u.pathname!=='/publish-api.php'||u.search||u.hash||init?.method!=='POST'||typeof init.body!=='string')throw Error('Invalid publisher request');
@@ -99,8 +106,7 @@ export const pinnedHttps:typeof fetch=async(input,init)=>{
       const chunks:Buffer[]=[];let size=0;
       res.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>32768){req.destroy(Error('Response too large'));return;}chunks.push(chunk);});
       res.on('error',reject);
-      res.on('end',()=>{const code=res.statusCode||500;if(code>=300&&code<400){reject(Error('Redirect refused'));return;}
-        resolve(new Response(Buffer.concat(chunks),{status:code,headers:{'content-type':String(res.headers['content-type']||'')}}));});
+      res.on('end',()=>settlePublisherResponse(res.statusCode,String(res.headers['content-type']||''),Buffer.concat(chunks),resolve,reject));
     });
     const deadline=setTimeout(()=>req.destroy(Error('Publisher request timed out')),25000);
     const abort=()=>req.destroy(Error('Publisher request cancelled'));

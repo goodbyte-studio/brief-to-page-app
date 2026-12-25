@@ -80,3 +80,11 @@ test('preflight receipt is one-use, expires and binds exact draft, theme, site a
  receipt=receipts.issue(payload,'https://foundnforward.42web.io','remote');time=300001;
  assert.throws(()=>receipts.consume({...publish,receipt},'https://foundnforward.42web.io'));
 });
+
+import {settlePublisherResponse} from '../src/server/foundForwardPublisher';
+test('stream-end unsupported and malformed HTTP statuses reject without crashing the event loop',async()=>{
+ const respond=(status:unknown)=>new Promise<Response>((resolve,reject)=>queueMicrotask(()=>settlePublisherResponse(status,'application/json',Buffer.alloc(0),resolve,reject)));
+ for(const status of [204,205,304,301,undefined,0,100,206,600,200.5,NaN,'200'])await assert.rejects(respond(status),/Unexpected publisher HTTP status/);
+ assert.equal((await respond(409)).status,409);
+ assert.equal((await respond(200)).status,200);
+});
