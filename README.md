@@ -4,6 +4,8 @@ Use **AI & Research → AI Engine → Discover models** to verify the endpoint a
 
 # Brief to Page
 
+[Operator handoff and recovery guide](docs/OPERATOR_HANDOFF.md)
+
 [Product website and download guide](https://goodbyte-studio.github.io/brief-to-page-app/)
 
 Local editorial studio for writing, researching, editing and exporting HTML articles. The studio serves a single trusted user on this computer. It has no public login or tenant isolation. Keep it on loopback. Publish the exported articles separately.
