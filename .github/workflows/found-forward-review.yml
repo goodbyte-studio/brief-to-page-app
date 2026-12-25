@@ -16,6 +16,8 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts
       - run: npm run lint && npm test && npm run build
+      - name: Browser approval and website profile
+        run: node --import tsx scripts/test-found-forward-ui.ts
       - name: Verify staging-only PHP bridge
         run: |
           sudo apt-get update

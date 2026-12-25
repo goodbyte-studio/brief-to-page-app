@@ -47,11 +47,11 @@ foreach($doc->getElementsByTagName('*') as $element){
     try{json_decode($element->textContent,true,64,JSON_THROW_ON_ERROR);}catch(Throwable){fail(400,'Invalid structured metadata');}
   }
   if($name==='meta'&&$element->hasAttribute('http-equiv'))fail(400,'Redirect or refresh not permitted');
-  if($name==='style'&&preg_match('/@import|url\s*\(|expression\s*\(|behavior\s*:|<\//i',$element->textContent))fail(400,'External or executable CSS not permitted');
+  if($name==='style'&&preg_match('/@import|url\s*\(|expression\s*\(|(?:^|[;{])\s*behavior\s*:|<\//i',$element->textContent))fail(400,'External or executable CSS not permitted');
   foreach($element->attributes as $attr){
     $n=strtolower($attr->name);$v=trim($attr->value);
     if(str_starts_with($n,'on')||in_array($n,['srcdoc','srcset','formaction','action','ping','xlink:href'],true))fail(400,'Active attribute not permitted');
-    if($n==='style'&&preg_match('/url\s*\(|expression\s*\(|behavior\s*:/i',$v))fail(400,'Unsupported inline style');
+    if($n==='style'&&preg_match('/url\s*\(|expression\s*\(|(?:^|[;{])\s*behavior\s*:/i',$v))fail(400,'Unsupported inline style');
     if(in_array($n,['href','src'],true)){
       if($name==='link'){
         $rel=$element->getAttribute('rel');
@@ -106,6 +106,7 @@ try{
       try{if($path===$article){if(!unlink($article))$rollback=false;}else{$i=array_search($path,[$json,$txt,$sitemap],true);if(!rename(staged($path,$old[$i]),$path))$rollback=false;}}catch(Throwable){$rollback=false;}
     }
     if($rollback)@unlink($journal);
+    foreach($staged as $tmp)if(is_file($tmp))@unlink($tmp);
     fail(500,'Publisher failed; review private recovery state before retry');
   }finally{foreach($staged as $tmp)if(is_file($tmp))@unlink($tmp);}
   reply(['ok'=>true,'canonical'=>$canonical,'status'=>'published']);

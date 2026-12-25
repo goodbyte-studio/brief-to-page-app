@@ -167,7 +167,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
     setSiteAdSlotsDefault(false);setSiteArticleDirectory('blog');setSiteName('');setSiteBaseUrl('');setSiteAuthor('');
     setDescription('');
     setFontSummary('Custom Site Fonts');
-    setHtmlTemplate(BLANK_STARTER_HTML);
+    setHtmlTemplate('');
     setCustomCss('');
     setSwatches({ bg: '#ffffff', surface: '#f8fafc', ink: '#202124', accent: '#1a73e8' });
     setBuilderFeedback(null);
@@ -490,7 +490,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
                 className="h-9 px-4 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
-                <span>Add Add Website</span>
+                <span>Add Website</span>
               </button>
             </div>
           </div>
@@ -661,7 +661,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[#202124]">
                   {editingId ? 'Edit Saved Theme' : 'Add Website / Article Theme'}
-                </h2>
+                </h2><button type="button" className="border rounded px-2 py-1 text-xs" onClick={()=>{setHtmlTemplate('');setCustomCss('');}}>Use built-in editorial layout</button>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -749,7 +749,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
               {/* Quick Generate Theme with AI */}
               <div className="p-3.5 bg-[#f8fafc] border border-[#e5e7eb] rounded-xl space-y-2">
                 <label className="block text-xs font-semibold text-[#202124]">
-                  Optional: Generate a Brand-Add Website from a Description
+                  Optional: Generate a Brand-New Theme from a Description
                 </label>
                 <div className="flex gap-2">
                   <input
