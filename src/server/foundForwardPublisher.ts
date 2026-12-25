@@ -87,7 +87,7 @@ export async function resolvePinnedAddress(hostname:string,resolver:(host:string
 export function settlePublisherResponse(status:unknown,contentType:string,body:Buffer,resolve:(response:Response)=>void,reject:(reason:unknown)=>void) {
   try {
     if(typeof status!=='number'||!Number.isInteger(status)||(status!==200&&(status<400||status>599)))throw Error('Unexpected publisher HTTP status.');
-    resolve(new Response(body,{status,headers:{'content-type':contentType}}));
+    resolve(new Response(body.toString('utf8'),{status,headers:{'content-type':contentType}}));
   } catch(error) { reject(error); }
 }
 export const pinnedHttps:typeof fetch=async(input,init)=>{
