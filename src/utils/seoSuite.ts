@@ -281,8 +281,14 @@ export function buildAndValidateArticleSchema(article: ArticleData): SchemaValid
   graph.push(node);
   detectedTypes.push('BlogPosting');
 
-  // No BreadcrumbList: current article templates do not render a breadcrumb
-  // hierarchy; a fabricated hierarchy would mismatch visible content.
+  // Only the named Found & Forward template renders this exact breadcrumb.
+  if(article.themeId==='found-forward-live' && base==='https://foundnforward.42web.io' && articleUrl?.startsWith(base+'/blog/') && title){
+    graph.push({'@type':'BreadcrumbList','@id':articleUrl+'#breadcrumb',itemListElement:[
+      {'@type':'ListItem',position:1,name:'Home',item:base+'/index.html'},
+      {'@type':'ListItem',position:2,name:'Journal',item:base+'/blog/index.html'},
+      {'@type':'ListItem',position:3,name:title,item:articleUrl}]});
+    detectedTypes.push('BreadcrumbList');
+  }
   const faqItems = (article.sections || []).filter(s=>s.type==='faq').flatMap(s=>s.faqItems||[]).filter(f=>f.question?.trim()&&f.answer?.trim());
   if (faqItems.length) {
     graph.push({'@type':'FAQPage',...(articleUrl?{'@id':articleUrl+'#faq'}:{}),mainEntity:faqItems.map(f=>({'@type':'Question',name:f.question.trim(),acceptedAnswer:{'@type':'Answer',text:f.answer.trim()}}))});

@@ -1237,6 +1237,7 @@ ${schemaMarkup}
     <article class="article" data-brief-layout="${layout.preset}">
 
       <header class="article-header">
+        ${siteBrand?'<nav aria-label="Breadcrumb" class="journal-nav"><a href="../index.html">Home</a><span aria-hidden="true">›</span><a href="index.html">Journal</a><span aria-hidden="true">›</span><span aria-current="page">'+escapeHtml(data.title)+'</span></nav>':''}
         <p class="eyebrow">${escapeHtml(data.category)} · ${escapeHtml(data.readTime)}</p>
         <h1>${escapeHtml(data.title)}</h1>
         <p class="article-meta">${escapeHtml(data.description)}</p>

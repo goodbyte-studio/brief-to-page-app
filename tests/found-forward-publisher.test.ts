@@ -16,6 +16,7 @@ test('profile preserves authored content and configures correct canonical and no
  assert.match(html,/https:\/\/foundnforward\.42web\.io\/blog\/synthetic-site-test\.html/);
  assert.match(html,/An original synthetic editorial paragraph/);
  assert.match(html,/Found &amp; Forward/);
+ assert.match(html,/BreadcrumbList/);assert.match(html,/aria-label="Breadcrumb"/);
  assert.match(html,/https:\/\/example.org\/source/);
  assert.equal(article.reserveAdSlots,false);
  assert.doesNotMatch(html,/class="ff-ad-slot/);

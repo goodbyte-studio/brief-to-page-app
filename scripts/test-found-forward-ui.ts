@@ -23,7 +23,7 @@ try{
   });
   await page.goto(base);
   await page.getByRole('region',{name:'Publishing Studio'}).waitFor();
-  await page.getByLabel('Finished article').fill('# Synthetic local article\n\nThis is an original local editorial test.\n\n## A heading\n\nSource context.');
+  await page.locator('textarea[aria-label="Finished article"]').fill('# Synthetic local article\n\nThis is an original local editorial test.\n\n## A heading\n\nSource context.');
   await page.getByRole('button',{name:'Create page draft'}).click();
   await page.getByRole('button',{name:'Themes',exact:true}).first().click();
   await page.getByText('Article Themes & Connectors',{exact:true}).waitFor();

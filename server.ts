@@ -3782,7 +3782,7 @@ app.post('/api/themes', async (req, res) => {
     if (rawHtml.length > 500_000 || rawCss.length > 150_000) {
       return res.status(400).json({ error: 'Theme HTML/CSS exceeds the maximum allowed size.' });
     }
-    if (!rawHtml.trim() && !rawCss.trim()) {
+    if (!rawHtml.trim() && !rawCss.trim() && !normalizedSiteBase(body.siteBaseUrl)) {
       return res.status(400).json({ error: 'Provide either an HTML template or custom CSS for the theme.' });
     }
 
