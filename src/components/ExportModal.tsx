@@ -1,7 +1,7 @@
 import {localPublicationReview} from '../utils/publicationExtras';
 import { articlePermalink, normalizedArticleDirectory } from '../utils/siteProfile';
 import { listingManifest } from '../utils/listingManifest';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import {
   X,
   Download,
@@ -59,9 +59,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
 
   const [ffReady,setFfReady]=useState(false);
+  const [ffApproved,setFfApproved]=useState(false);
+  const [ffReceipt,setFfReceipt]=useState('');
+  const publicationVersion=useRef(0);
   const [ffBusy,setFfBusy]=useState(false);
   const [ffStatus,setFfStatus]=useState('');
-  useEffect(()=>{setFfReady(false);setFfStatus('');},[isOpen,article,activeTheme]);
+  useLayoutEffect(()=>{publicationVersion.current++;setFfReady(false);setFfApproved(false);setFfReceipt('');setFfStatus('');setFfBusy(false);},[isOpen,article,activeTheme]);
   // FTP Upload state (password is kept strictly in memory, never saved to localStorage)
   const [ftpHost, setFtpHost] = useState('ftpupload.net');
   const [ftpPort, setFtpPort] = useState('21');
@@ -278,17 +281,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const isFoundForward=normalizedArticleDirectory(article.articleDirectory)==='blog'&&/^https:\/\/[^/]+$/.test(base)&&Boolean(activeTheme?.siteBaseUrl&&activeTheme.siteBaseUrl.replace(/\/$/,'')===base);
   const publishFF=async(operation:'check'|'publish')=>{
-    if(!isFoundForward||ffBusy||(operation==='publish'&&(!ffReady||!reviewConfirmed)))return;
+    if(!isFoundForward||ffBusy||(operation==='publish'&&(!ffReady||!ffApproved||!ffReceipt)))return;
+    const version=++publicationVersion.current;
     setFfBusy(true);setFfStatus('Checking verified destination…');
+    const receipt=ffReceipt;setFfReady(false);setFfApproved(false);setFfReceipt('');
     try{
       const html=generateArticleHtml({...article,standaloneCss:true,floatingAffiliateBar:false},activeTheme);
       const res=await fetch('/api/found-forward/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        schema:'brief-found-forward-v1',site:base,operation,confirmed:reviewConfirmed,slug,canonical:url,html,title:article.title,description:article.description,
+        schema:'brief-found-forward-v1',draftId:article.id,themeId:activeTheme?.id,site:base,operation,confirmed:operation==='publish'&&ffApproved,receipt,slug,canonical:url,html,title:article.title,description:article.description,
         category:article.category,author:article.author,date:article.date,readTime:article.readTime,tags:article.tags||[]})});
-      const data=await res.json();if(!res.ok||!data.ok)throw Error(data.error||'Website publisher unavailable.');
-      setFfReady(operation==='check');setFfStatus(operation==='check'?'Available. Review the article then click Publish.':'Published: '+data.canonical);
-    }catch(err){setFfReady(false);setFfStatus(err instanceof Error?err.message:'Website publisher unavailable.');}
-    finally{setFfBusy(false);}
+      const data=await res.json();if(version!==publicationVersion.current)return;if(!res.ok||!data.ok)throw Error(data.error||'Website publisher unavailable.');
+      if(operation==='check'&&typeof data.receipt!=='string')throw Error('No verified review receipt.');
+      setFfReceipt(operation==='check'?data.receipt:'');setFfReady(operation==='check');setFfStatus(operation==='check'?'Available. Review the article then click Publish.':'Published: '+data.canonical);
+    }catch(err){if(version===publicationVersion.current){setFfReady(false);setFfStatus(err instanceof Error?err.message:'Website publisher unavailable.');}}
+    finally{if(version===publicationVersion.current)setFfBusy(false);}
   };
   const toggleCheck = (id: string) => {
     setChecklist((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -404,8 +410,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <p>Fixed destination: {isFoundForward?url:'Choose a saved website profile with an HTTPS origin and blog directory.'}</p>
             <p>Uses the separately installed compatible private HTTPS publisher at the exact saved origin. No FTP password in this browser. ZIP export stays available if the host blocks automation.</p>
             <button disabled={!isFoundForward||ffBusy} onClick={()=>publishFF('check')} className="border rounded px-3 py-2 disabled:opacity-40">Check destination &amp; slug</button>
-            <label className="flex gap-2"><input type="checkbox" disabled={!ffReady||ffBusy} checked={reviewConfirmed} onChange={e=>setReviewConfirmed(e.target.checked)}/>I reviewed the exact article, links, rights and destination, and approve publishing it.</label>
-            <button disabled={!ffReady||!reviewConfirmed||ffBusy} onClick={()=>publishFF('publish')} className="bg-[#173a36] text-white rounded px-3 py-2 disabled:opacity-40">Publish to website</button>
+            <label className="flex gap-2"><input type="checkbox" disabled={!ffReady||ffBusy} checked={ffApproved} onChange={e=>setFfApproved(e.target.checked)}/>I reviewed the exact article, links, rights and destination, and approve publishing it.</label>
+            <button disabled={!ffReady||!ffApproved||ffBusy} onClick={()=>publishFF('publish')} className="bg-[#173a36] text-white rounded px-3 py-2 disabled:opacity-40">Publish to website</button>
             <p role="status">{ffStatus}</p>
           </div>}
           {/* TAB 1: DIRECT FTP UPLOAD */}

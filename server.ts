@@ -1,4 +1,4 @@
-import {sendFoundForward,selectPublisher} from './src/server/foundForwardPublisher';
+import {sendFoundForward,selectPublisher,pinnedHttps,localPublisherOrigin,createPublisherReceipts} from './src/server/foundForwardPublisher';
 import {createGatewayCredentialVault} from './src/server/gatewayCredentialVault';
 import {selectGatewayCredential} from './src/server/gatewayConnection';
 import {gitAvailable} from './scripts/git-update-transport.mjs';
@@ -1647,16 +1647,21 @@ Return valid JSON adhering to this exact schema:
 // -------------------------------------------------------------
 // 4. DIRECT INFINITYFREE FTP UPLOAD & DEPLOYMENT
 // -------------------------------------------------------------
+const publisherReceipts=createPublisherReceipts();
 app.post('/api/found-forward/publish', async (req,res)=>{
-  const host=req.headers.host||'';
-  if (!/^(?:127\.0\.0\.1|localhost):[0-9]+$/.test(host) ||
-      req.headers.origin !== 'http://'+host || !req.is('application/json'))
-    return res.status(403).json({error:'Local studio origin required.'});
-  try {const {base,token}=selectPublisher(req.body,process.env);res.json(await sendFoundForward(req.body,token,fetch,base));}
+  if(!localPublisherOrigin(req.socket.remoteAddress,req.headers,Boolean(req.is('application/json'))))
+    return res.status(403).json({error:'Direct local studio origin required.'});
+  try {
+    const {base,token}=selectPublisher(req.body,process.env);
+    const remoteReceipt=req.body.operation==='publish'?publisherReceipts.consume(req.body,base):undefined;
+    const result=await sendFoundForward({...req.body,remoteReceipt},token,pinnedHttps,base);
+    res.json(req.body.operation==='check'?{...result,receipt:publisherReceipts.issue(req.body,base,result.receipt)}:result);
+  }
   catch(err){res.status(400).json({error:err instanceof Error?err.message:'Publishing failed.'});}
 });
 
 app.post('/api/ftp/test', async (req, res) => {
+  if(!localPublisherOrigin(req.socket.remoteAddress,req.headers,Boolean(req.is('application/json'))))return res.status(403).json({error:'Direct local studio origin required.'});
   const { host = 'ftpupload.net', port = 21, user, password } = req.body;
   if (!user || !password) {
     return res.status(400).json({ error: 'FTP username and password are required.' });
@@ -1692,6 +1697,7 @@ app.post('/api/ftp/test', async (req, res) => {
 });
 
 app.post('/api/ftp/upload', async (req, res) => {
+  if(!localPublisherOrigin(req.socket.remoteAddress,req.headers,Boolean(req.is('application/json'))))return res.status(403).json({error:'Direct local studio origin required.'});
   const {
     host = 'ftpupload.net',
     port = 21,

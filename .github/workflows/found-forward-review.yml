@@ -23,4 +23,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y php-cli php-xml
           php -l integrations/found-forward/publish-api.php
+          php -l integrations/found-forward/publish-transaction.php
+          php scripts/test-found-forward-transaction.php
           node --import tsx scripts/test-found-forward-bridge.ts

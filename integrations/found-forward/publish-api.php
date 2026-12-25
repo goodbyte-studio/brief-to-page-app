@@ -2,16 +2,13 @@
 // Deployment artifact. Install only after staging verification. PHP 8.1+ and DOM required.
 // Secret/config is server environment only, never a query string, browser storage or repository.
 declare(strict_types=1);
+ini_set('display_errors','0');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 function fail(int $status, string $message): never { http_response_code($status); echo json_encode(['ok'=>false,'error'=>$message]); exit; }
 function reply(array $data): never {echo json_encode($data, JSON_UNESCAPED_SLASHES); exit;}
-function staged(string $path,string $contents): string {
-  $tmp=tempnam(dirname($path),'.ff-publish-');
-  if($tmp===false || file_put_contents($tmp,$contents,LOCK_EX)!==strlen($contents)) {if($tmp)@unlink($tmp);throw new RuntimeException('stage');}
-  chmod($tmp,0644);return $tmp;
-}
+require_once __DIR__.'/publish-transaction.php';
 function cleanText(mixed $v,int $limit): bool {return is_string($v)&&strlen($v)<=$limit*4&&!preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f]/',$v);}
 if(($_SERVER['REQUEST_METHOD']??'')!=='POST')fail(405,'POST required');
 $token=getenv('FOUND_FORWARD_PUBLISH_TOKEN');
@@ -33,48 +30,83 @@ if(trim($d['title'])==='')fail(400,'Title required');
 if(!is_array($d['tags']??null)||count($d['tags'])>20)fail(400,'Invalid tags');
 foreach($d['tags'] as $tag)if(!cleanText($tag,80))fail(400,'Invalid tags');
 $html=$d['html']??'';
-if(!is_string($html)||strlen($html)>10000000||!str_starts_with($html,'<!doctype html>'))fail(400,'Invalid article');
+if(!is_string($html)||strlen($html)>10000000||!str_starts_with($html,'<!doctype html>')||preg_match('/<\?|<%|<!ENTITY|<!\[CDATA\[/i',$html))fail(400,'Invalid article');
 // Reject active content rather than attempting to sanitize arbitrary website code.
 $doc=new DOMDocument();
 if(!@$doc->loadHTML($html,LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING))fail(400,'Invalid HTML');
 $allowed=explode(' ','html head meta title link style script body main article header footer nav section div p h1 h2 h3 h4 h5 h6 aside ol ul li a span strong em b i small time figure figcaption img table thead tbody tfoot tr th td caption blockquote pre code hr br dl dt dd details summary sup sub');
 $canon=0;
+$global=explode(' ','id class title role tabindex aria-label aria-hidden aria-current data-section-id data-field data-source-ids data-brief-layout data-block-role data-block-presentation data-at-a-glance data-product-source-url data-product-source-type data-product-source-date data-product-link-review data-ad-slot data-ad-contract data-ad-state');
+$attrs=['html'=>['lang'],'meta'=>['charset','name','property','content'],'link'=>['rel','href','crossorigin'],'script'=>['type'],'a'=>['href','target','rel'],'img'=>['src','alt','loading','referrerpolicy','width','height','decoding'],'time'=>['datetime'],'th'=>['scope','colspan','rowspan'],'td'=>['colspan','rowspan'],'details'=>['open'],'ol'=>['start']];
+$inlineStyles=['font-size:11px;line-height:1.4','font-size:12px;opacity:.78','font-size:10px;text-transform:uppercase;color:var(--coral);font-weight:700;display:block;letter-spacing:0.06em','color:#2e6a4f;font-weight:600;font-size:12px','color:#b23b2b;font-weight:600;font-size:12px','font-size:10px;color:#55706a;margin-top:3px;font-style:italic','display:flex;align-items:flex-start;gap:10px','font-size:14px;color:var(--ink)','display:block','font-size:13px'];
+$trustedStyles=['619e4d892ee8629d09101c56113bd6340f4ac5c62b87f1e936dd53a499199a88','eb0e5da2cf05c3bd842269f7dd83f1d89d02ccccd9a868c36183851139a3f756'];
+function publicUrl(string $value,bool $httpsOnly=false):bool {
+  if(preg_match('/[\x00-\x20\x7f\\\\]/',$value))return false;
+  $u=parse_url($value);
+  return is_array($u)&&in_array(strtolower($u['scheme']??''),$httpsOnly?['https']:['https','http'],true)
+    &&isset($u['host'])&&preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/iD',$u['host'])&&!preg_match('/\.(?:local|internal|localhost)$/iD',$u['host'])
+    &&!isset($u['user'])&&!isset($u['pass'])&&!isset($u['port']);
+}
+
 foreach($doc->getElementsByTagName('*') as $element){
   $name=strtolower($element->tagName);
   if(!in_array($name,$allowed,true))fail(400,'Unsupported HTML element');
   if($name==='script'){
     if($element->getAttribute('type')!=='application/ld+json'||$element->hasAttribute('src'))fail(400,'Active scripts are not permitted');
-    try{json_decode($element->textContent,true,64,JSON_THROW_ON_ERROR);}catch(Throwable){fail(400,'Invalid structured metadata');}
+    try{$decoded=json_decode($element->textContent,true,64,JSON_THROW_ON_ERROR);$element->textContent=json_encode($decoded,JSON_THROW_ON_ERROR|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_SLASHES);}catch(Throwable){fail(400,'Invalid structured metadata');}
   }
   if($name==='meta'&&$element->hasAttribute('http-equiv'))fail(400,'Redirect or refresh not permitted');
-  if($name==='style'&&preg_match('/@import|url\s*\(|expression\s*\(|(?:^|[;{])\s*behavior\s*:|<\//i',$element->textContent))fail(400,'External or executable CSS not permitted');
+  if($name==='style'&&!in_array(hash('sha256',trim($element->textContent)),$trustedStyles,true))fail(400,'Only the reviewed built-in article styles are supported');
   foreach($element->attributes as $attr){
     $n=strtolower($attr->name);$v=trim($attr->value);
-    if(str_starts_with($n,'on')||in_array($n,['srcdoc','srcset','formaction','action','ping','xlink:href'],true))fail(400,'Active attribute not permitted');
-    if($n==='style'&&preg_match('/url\s*\(|expression\s*\(|(?:^|[;{])\s*behavior\s*:/i',$v))fail(400,'Unsupported inline style');
+    if($n!=='style'&&!in_array($n,$global,true)&&!in_array($n,$attrs[$name]??[],true))fail(400,'Unsupported HTML attribute');
+    if($n==='style'&&!in_array($v,$inlineStyles,true))fail(400,'Only reviewed inline presentation is supported');
     if(in_array($n,['href','src'],true)){
       if($name==='link'){
         $rel=$element->getAttribute('rel');
         if($rel==='canonical'){if($v!==$canonical)fail(400,'Wrong article canonical');$canon++;}
         elseif(!in_array($rel,['preconnect','stylesheet'],true)||!preg_match('~^https://fonts\\.(googleapis|gstatic)\\.com(?:/|$)~',$v))fail(400,'Unsupported resource');
       } elseif($n==='src'){
-        if(!preg_match('~^https://[^\s]+$~D',$v)&&!preg_match('~^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$~D',$v))fail(400,'Unsupported image source');
-      } elseif(!preg_match('~^(https?://[^\s]+|#[A-Za-z0-9_:-]*|(?:\.\./)?(?:index|privacy|about|contact)\.html)$~D',$v))fail(400,'Unsupported article link');
+        if(!publicUrl($v,true)&&!preg_match('~^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$~D',$v))fail(400,'Unsupported image source');
+      } elseif(!publicUrl($v)&&!preg_match('~^(#[A-Za-z0-9_:-]*|(?:\.\./)?(?:index|privacy|about|contact)\.html|[a-z0-9]+(?:-[a-z0-9]+)*\.html)$~D',$v))fail(400,'Unsupported article link');
     }
   }
 }
 if($canon!==1||$doc->getElementsByTagName('h1')->length!==1||$doc->getElementsByTagName('article')->length!==1)fail(400,'Article requires one canonical, H1 and article element');
+// Reject unexpected processing nodes; normalize through the audited DOM instead
+// of writing the raw original string. CSP constrains browser behavior further.
+$nodes=new DOMXPath($doc);
+if($nodes->query('//processing-instruction()')->length)fail(400,'Processing instructions are not allowed');
+$head=$doc->getElementsByTagName('head')->item(0);
+if(!$head)fail(400,'Missing article head');
+$csp=$doc->createElement('meta');$csp->setAttribute('http-equiv','Content-Security-Policy');
+$csp->setAttribute('content',"default-src 'none'; script-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https: data:; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'");
+$head->insertBefore($csp,$head->firstChild);
+$normalized=$doc->saveHTML();
+if(!is_string($normalized)||preg_match('/<\?|<%/i',$normalized))fail(400,'Unsupported serialization');
+$fingerprint=hash('sha256',json_encode([$base,$slug,$d['title'],$d['description'],$d['category'],$d['author'],$d['date'],$d['readTime'],$d['tags'],$d['draftId']??'',$d['themeId']??'',$html],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
+function signReceipt(int $expires,string $fingerprint,string $token):string {return $expires.'.'.hash_hmac('sha256',$expires.'.'.$fingerprint,$token);}
+if($d['operation']==='publish'){
+ $receipt=$d['remoteReceipt']??'';
+ if(!is_string($receipt)||!preg_match('/^(\d{10})\.[a-f0-9]{64}$/D',$receipt,$match)||(int)$match[1]<time()||(int)$match[1]>time()+300||!hash_equals(signReceipt((int)$match[1],$fingerprint,$token),$receipt))fail(400,'Check the exact article again before publishing');
+}
+$html=$normalized;
+
 // Lock and journal live outside document root. Set an explicit writable private directory.
 $private=getenv('FOUND_FORWARD_PUBLISH_PRIVATE_DIR');
-$root=__DIR__;
-if(!is_string($private)||!is_dir($private)||!is_writable($private)||!($privateReal=realpath($private))||str_starts_with($privateReal.DIRECTORY_SEPARATOR,$root.DIRECTORY_SEPARATOR))fail(503,'Private publisher directory unavailable');
-$lock=fopen($privateReal.'/publish.lock','c');
+$root=realpath(__DIR__);
+if(!is_string($private)||!is_dir($private)||!is_writable($private)||!($privateReal=realpath($private))||$privateReal!==rtrim($private,DIRECTORY_SEPARATOR)||is_link($private)||str_starts_with($privateReal.DIRECTORY_SEPARATOR,$root.DIRECTORY_SEPARATOR))fail(503,'Private publisher directory unavailable');
+$lockPath=$privateReal.'/publish.lock';
+if(is_link($lockPath)||file_exists($lockPath)&&!is_file($lockPath))fail(503,'Invalid publisher lock');
+$lock=fopen($lockPath,'c');
 if(!$lock||!flock($lock,LOCK_EX|LOCK_NB))fail(409,'Publisher busy');
+$lockStat=fstat($lock);$pathStat=lstat($lockPath);if(!$lockStat||!$pathStat||is_link($lockPath)||$lockStat['ino']!==$pathStat['ino']||$lockStat['dev']!==$pathStat['dev'])fail(503,'Invalid publisher lock');
+if(realpath($root.'/blog')!==$root.'/blog'||is_link($root.'/blog'))fail(503,'Invalid journal directory');
 $journal=$privateReal.'/publish-pending.json';
-if(file_exists($journal))fail(503,'Previous interrupted publication requires operator recovery');
+if(file_exists($journal)||is_link($journal))fail(503,'Previous interrupted publication requires operator recovery');
 $article=$root.'/blog/'.$slug.'.html';$json=$root.'/blog/posts.json';$txt=$root.'/blog/posts.txt';$sitemap=$root.'/sitemap.xml';
 if(file_exists($article)||is_link($article))fail(409,'Slug already exists');
-foreach([$json,$txt,$sitemap] as $path)if(!is_file($path)||is_link($path))fail(503,'Existing journal index or sitemap missing');
+foreach([$json,$txt,$sitemap] as $path)if(!is_file($path)||is_link($path)||realpath($path)!==$path)fail(503,'Existing journal index or sitemap missing');
 try{
   $old=[file_get_contents($json),file_get_contents($txt),file_get_contents($sitemap)];
   $records=json_decode($old[0],true,64,JSON_THROW_ON_ERROR);
@@ -82,32 +114,12 @@ try{
   foreach($records as $record)if(($record['slug']??null)===$slug)fail(409,'Slug already indexed');
   $xml=new DOMDocument();if(!@$xml->loadXML($old[2],LIBXML_NONET)||$xml->doctype||$xml->documentElement?->localName!=='urlset')fail(503,'Existing sitemap invalid');
   foreach($xml->getElementsByTagName('loc') as $loc)if($loc->textContent===$canonical)fail(409,'Slug already in sitemap');
-  if($d['operation']==='check')reply(['ok'=>true,'canonical'=>$canonical,'status'=>'available']);
+  if($d['operation']==='check')reply(['ok'=>true,'canonical'=>$canonical,'status'=>'available','receipt'=>signReceipt(time()+300,$fingerprint,$token)]);
   array_unshift($records,['slug'=>$slug,'title'=>$d['title'],'category'=>$d['category'],'readTime'=>$d['readTime'],'description'=>$d['description'],'date'=>$d['date'],'author'=>$d['author'],'tags'=>$d['tags'],'canonical'=>$canonical]);
   $list=json_encode($records,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)."\n";
   $ns=$xml->documentElement->namespaceURI;
   $url=$xml->createElementNS($ns,'url');$loc=$xml->createElementNS($ns,'loc');$loc->appendChild($xml->createTextNode($canonical));$url->appendChild($loc);$xml->documentElement->appendChild($url);
   $files=[$article=>$html,$json=>$list,$txt=>$list,$sitemap=>$xml->saveXML()];
-  $staged=[];$changed=[];
-  // Recovery record kept private: old exact bytes, path names fixed by validated slug.
-  if(file_put_contents($journal,json_encode(['slug'=>$slug,'old'=>array_map('base64_encode',$old)],JSON_THROW_ON_ERROR),LOCK_EX)===false)throw new RuntimeException('journal');
-  chmod($journal,0600);
-  try{
-    foreach($files as $path=>$bytes)$staged[$path]=staged($path,$bytes);
-    foreach($staged as $path=>$tmp){
-      if($path===$article&&file_exists($article))throw new RuntimeException('conflict');
-      if(!rename($tmp,$path))throw new RuntimeException('rename');
-      $changed[]=$path;
-    }
-    if(!unlink($journal))throw new RuntimeException('journal cleanup');
-  }catch(Throwable){
-    $rollback=true;
-    foreach(array_reverse($changed) as $path){
-      try{if($path===$article){if(!unlink($article))$rollback=false;}else{$i=array_search($path,[$json,$txt,$sitemap],true);if(!rename(staged($path,$old[$i]),$path))$rollback=false;}}catch(Throwable){$rollback=false;}
-    }
-    if($rollback)@unlink($journal);
-    foreach($staged as $tmp)if(is_file($tmp))@unlink($tmp);
-    fail(500,'Publisher failed; review private recovery state before retry');
-  }finally{foreach($staged as $tmp)if(is_file($tmp))@unlink($tmp);}
+  publishTransaction($files,$article,$json,$txt,$sitemap,$old,$journal,$slug);
   reply(['ok'=>true,'canonical'=>$canonical,'status'=>'published']);
 }catch(Throwable){fail(500,'Publication unavailable; verify website before retry');}

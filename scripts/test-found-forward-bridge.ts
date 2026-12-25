@@ -16,6 +16,7 @@ await writeFile(join(site,'blog/posts.json'),old);await writeFile(join(site,'blo
 await writeFile(join(site,'sitemap.xml'),'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://foundnforward.42web.io/blog/existing.html</loc></url></urlset>');
 await writeFile(join(site,'blog/existing.html'),'unchanged');
 await copyFile('integrations/found-forward/publish-api.php',join(site,'publish-api.php'));
+await copyFile('integrations/found-forward/publish-transaction.php',join(site,'publish-transaction.php'));
 const net=createServer();await new Promise<void>(r=>net.listen(0,'127.0.0.1',r));const port=(net.address() as any).port;await new Promise<void>(r=>net.close(()=>r()));
 const token='fixture-only-publisher-token-not-production';
 const child=spawn('php',['-S','127.0.0.1:'+port,'-t',site],{env:{...process.env,FOUND_FORWARD_PUBLISH_TOKEN:token,FOUND_FORWARD_PUBLISH_PRIVATE_DIR:privateDir},stdio:'inherit'});
@@ -27,18 +28,25 @@ try{
  const theme=BUILTIN_THEMES.find(t=>t.id==='found-forward-live')!;
  const article=applySiteProfile(composeSuppliedArticle({...EMPTY_PUBLISHING_INPUT,title:'Synthetic bridge article',article:'This is an original local test.\n\n## A small table\n\n| Item | Value |\n|---|---|\n| One | Two |',description:'Original test description.',author:'Test author',references:'Reference | https://example.org/info'},'fixture','2026-12-25T00:00:00Z'),theme);
  const html=generateArticleHtml({...article,standaloneCss:true,floatingAffiliateBar:false},theme);
- const p={schema:'brief-found-forward-v1',operation:'check',slug:article.slug,canonical:articlePermalink(article),html,title:article.title,description:article.description,author:article.author,date:article.date,category:article.category,tags:['test'],readTime:article.readTime};
+ const p={schema:'brief-found-forward-v1',draftId:article.id,themeId:theme.id,operation:'check',slug:article.slug,canonical:articlePermalink(article),html,title:article.title,description:article.description,author:article.author,date:article.date,category:article.category,tags:['test'],readTime:article.readTime};
  const request=(body:any,secret=token)=>fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+secret},body:JSON.stringify(body)});
  let r=await request(p,'bad');assert.equal(r.status,401);
  r=await request({...p,html:html.replace('</body>','<script>alert(1)</script></body>')});assert.equal(r.status,400);
- r=await request(p);assert.equal(r.status,200,await r.text()); // body consumed only in assertion message; fetch subsequent check is unnecessary
+ r=await request({...p,html:html.replace('</body>','<?php echo 1; ?></body>')});assert.equal(r.status,400);
+ r=await request({...p,html:html.replace('</style>','body{position:fixed;inset:0}</style>')});assert.equal(r.status,400);
+ r=await request({...p,html:html.replace('<main','<main onfocus="alert(1)"')});assert.equal(r.status,400);
+ r=await request(p);const preflight=await r.json();assert.equal(r.status,200,JSON.stringify(preflight));assert.match(preflight.receipt,/^\d{10}\.[a-f0-9]{64}$/);
  assert.equal(await readFile(join(site,'blog/posts.json'),'utf8'),old);
- r=await request({...p,operation:'publish'});const result=await r.json();assert.equal(r.status,200,JSON.stringify(result));assert.equal(result.status,'published');
- assert.equal(await readFile(join(site,'blog',article.slug+'.html'),'utf8'),html);
+ r=await request({...p,operation:'publish'});assert.equal(r.status,400);
+ r=await request({...p,operation:'publish',title:'Changed',remoteReceipt:preflight.receipt});assert.equal(r.status,400);
+ r=await request({...p,operation:'publish',remoteReceipt:preflight.receipt});const result=await r.json();assert.equal(r.status,200,JSON.stringify(result));assert.equal(result.status,'published');
+ const saved=await readFile(join(site,'blog',article.slug+'.html'),'utf8');assert.match(saved,/Content-Security-Policy/);assert.match(saved,/This is an original local test/);assert.doesNotMatch(saved,/<\?/);
  const index=await readFile(join(site,'blog/posts.json'),'utf8');assert.equal(index,await readFile(join(site,'blog/posts.txt'),'utf8'));
  const merged=JSON.parse(index);assert.equal(merged[0].canonical,p.canonical);assert.deepEqual(merged[1],entries[0]);
  assert.match(await readFile(join(site,'sitemap.xml'),'utf8'),new RegExp(article.slug));
  assert.equal(await readFile(join(site,'blog/existing.html'),'utf8'),'unchanged');
- r=await request({...p,operation:'publish'});assert.equal(r.status,409);assert.equal(await readFile(join(site,'blog/posts.json'),'utf8'),index);
+ r=await request({...p,operation:'publish',remoteReceipt:preflight.receipt});assert.equal(r.status,409);assert.equal(await readFile(join(site,'blog/posts.json'),'utf8'),index);
+ await writeFile(join(privateDir,'publish-pending.json'),'interrupted recovery fixture');
+ r=await request(p);assert.equal(r.status,503);
  console.log('Actual local PHP check, refusal, publish, slug conflict, article/index/sitemap and old content preservation verified.');
 }finally{child.kill();await new Promise(r=>setTimeout(r,150));await rm(tmp,{recursive:true,force:true});}

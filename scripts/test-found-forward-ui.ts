@@ -16,8 +16,8 @@ try{
    if(url.origin!==base)return route.abort();
    if(url.pathname==='/api/found-forward/publish'){
     const p=route.request().postDataJSON();assert.equal(p.site,'https://foundnforward.42web.io');assert.match(p.html,/Synthetic local article/);
-    if(p.operation==='check')checks++;else{assert.equal(p.confirmed,true);publishes++;}
-    return route.fulfill({json:{ok:true,canonical:p.canonical,status:p.operation==='check'?'available':'published'}});
+    if(p.operation==='check')checks++;else{assert.equal(p.confirmed,true);assert.equal(p.receipt,'fixture-receipt');publishes++;}
+    return route.fulfill({json:{ok:true,canonical:p.canonical,status:p.operation==='check'?'available':'published',receipt:'fixture-receipt'}});
    }
    return route.continue();
   });
