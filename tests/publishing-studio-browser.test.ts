@@ -10,7 +10,7 @@ test('actual input-first workspace creates a complete editable local draft and d
  const base='http://127.0.0.1:'+address.port;
  const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,headless:true});
  try{
- const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});const calls:string[]=[];const errors:string[]=[];
+ const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});page.setDefaultTimeout(12000);const calls:string[]=[];const errors:string[]=[];
  await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin!==base)return route.abort();if(/^\/api\/(?:ai|auto-blog|media)\//.test(url.pathname)&&route.request().method()!=='GET'){calls.push(url.pathname);return route.abort();}return route.continue();});
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base);
@@ -19,7 +19,8 @@ test('actual input-first workspace creates a complete editable local draft and d
  await studio.getByLabel('Finished article',{exact:true}).fill('# A practical workshop guide\n\nThis article contains a clear and complete practical opening sentence.\n\n## First task\nUse the provided instructions — work slowly.\n\n## Second task\nFollow the source and check the result.');
  await studio.getByLabel('Research notes',{exact:true}).fill('LOCAL PRIVATE RESEARCH NOTE');
  await studio.getByLabel('References',{exact:true}).fill('A publisher | https://publisher.example.org/source');
- await studio.getByLabel('Upload local image').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
+ const fixturePng=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#426f54';ctx.fillRect(0,0,64,48);return canvas.toDataURL('image/png').split(',')[1];});
+ await studio.getByLabel('Upload local image').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(fixturePng,'base64')});
  await studio.getByLabel('Alt text *').fill('Synthetic image test');
  await studio.getByLabel('Creator / credit *').fill('Fixture author');
  await studio.getByLabel('License or permission *').fill('Created for this test');
