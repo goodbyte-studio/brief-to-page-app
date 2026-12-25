@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { STARTER_TEMPLATES } from '../src/constants/templates';
+import { generateArticleHtml } from '../src/utils/generators';
+import type { ArticleData } from '../src/types';
+
+// Opt-in actual browser integration: never download a browser or invoke AI.
+// BROWSER_EXECUTABLE=/path/to/chrome node --import tsx --test tests/publishing-export-browser.test.ts
+test('standalone supplied article export fits mobile, preserves text, hides ad placeholders and executes no injected script',{skip:!process.env.BROWSER_EXECUTABLE},async()=>{
+ const body='A practical paragraph with a useful example and a clear explanation. '.repeat(10)+' VeryLongUnbrokenToken'.repeat(40);
+ const article:ArticleData={...STARTER_TEMPLATES[0],title:'A useful source-backed blog',author:'Writer',date:'2026-12-24',description:'A practical explanation.',canonicalBase:'https://example.org',articleDirectory:'guides',standaloneCss:true,reserveAdSlots:true,adSlotsOverride:'on',floatingAffiliateBar:false,featuredImageUrl:'',sections:Array.from({length:6},(_,i)=>({id:'section-'+i,type:'heading_text' as const,heading:'Explanation '+i,body}))};
+ article.sections[5].body+=' <img src=x onerror="window.injected=1"><script>window.injected=1</script>';
+ article.sections.push({id:'table',type:'comparison_table',heading:'Compare options',comparisonRows:[{id:'row',item:'Option',bestFor:'Use case',price:'',verdict:'Provided evidence',url:'javascript:alert(1)',imageUrl:'data:text/html,<script>window.injected=1</script>'}]});
+ const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,headless:true});
+ try{
+  for(const width of [1440,390,320]){
+   const page=await browser.newPage({viewport:{width,height:800}});
+   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+   // Export is inspected completely offline; only local supplied content.
+   await page.route('**/*',route=>route.abort());
+   await page.setContent(generateArticleHtml(article));
+   const dimension=await page.evaluate(()=>({window:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,ad:Array.from(document.querySelectorAll('[data-ad-slot]')).map(e=>({hidden:e.hasAttribute('hidden'),height:e.getBoundingClientRect().height})),injected:(window as any).injected}));
+   assert.ok(dimension.scroll<=dimension.window+1,JSON.stringify(dimension));
+   assert.ok(dimension.ad.length>0); assert.ok(dimension.ad.every(a=>a.hidden&&a.height===0));
+   assert.equal(dimension.injected,undefined);
+   assert.equal(await page.locator('h1').count(),1);
+   assert.equal(await page.locator('a[href^="javascript:"],img[src^="data:text/html"]').count(),0);
+   assert.equal(await page.locator('script:not([type="application/ld+json"])').count(),0);
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ }finally{await browser.close()}
+});

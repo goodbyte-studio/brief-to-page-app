@@ -297,9 +297,11 @@ export function parseDraftBackup(text: string): SavedDraftEntry[] {
     const article = item.article;
     if (seen.has(article.id) || !requiredStrings.every(k => typeof (article as any)[k] === 'string') ||
       !['affiliateDisclosure','standaloneCss','showTableOfContents'].every(k => typeof (article as any)[k] === 'boolean') ||
-      !optionalStrings(article as unknown as Record<string, unknown>, ['themeId','featuredImageUrl','featuredImageAlt','featuredImageCaption','tableOfContentsTitle','affiliateTag','primaryKeyword','targetAudience','toneOfVoice','frameworkType','searchIntent','estimatedCpc','keywordDataSource','keywordDifficultyTier','cpcTier']) ||
+      !optionalStrings(article as unknown as Record<string, unknown>, ['publicationNotes','themeId','featuredImageUrl','featuredImageAlt','featuredImageCaption','tableOfContentsTitle','affiliateTag','primaryKeyword','targetAudience','toneOfVoice','frameworkType','searchIntent','estimatedCpc','keywordDataSource','keywordDifficultyTier','cpcTier']) ||
       !optionalStringLists(article as unknown as Record<string, unknown>, ['tags','secondaryKeywords']) ||
       ![article.canonicalBase, article.featuredImageUrl].every(safeUrl) || !validMediaCredit(article.featuredImageCredit) ||
+      (article.publicationOrigin!==undefined&&article.publicationOrigin!=='supplied') ||
+      (article.publicationNotes!==undefined&&article.publicationNotes.length>40000) ||
       (article.reserveAdSlots !== undefined && typeof article.reserveAdSlots !== 'boolean') ||
       (article.layoutOverride!==undefined&&!ARTICLE_LAYOUT_PRESETS.includes(article.layoutOverride)) ||
       (article.adSlotsOverride!==undefined&&!['inherit','on','off'].includes(article.adSlotsOverride)) ||

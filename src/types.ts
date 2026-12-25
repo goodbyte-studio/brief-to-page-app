@@ -102,6 +102,9 @@ export const SEARCH_INTENTS = ['commercial', 'informational', 'transactional', '
 export type SearchIntent = typeof SEARCH_INTENTS[number];
 
 export interface ArticleData {
+  publicationOrigin?: 'supplied';
+  /** Author notes stay local; not printed as article prose or sent for automatic research. */
+  publicationNotes?: string;
   id: string;
   themeId?: string;
   editorialIntent?: { format: string; styleId: string; styleLabel: string; formatSource: 'manual'|'ai'|'fallback'; styleSource: 'manual'|'ai'|'fallback'; originalTopic?:string; workingTitle?:string; titleSource?:'manual'|'ai'|'fallback'; targetWords?:number; lengthSource?:'manual'|'ai'|'fallback' };

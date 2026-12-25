@@ -1,5 +1,5 @@
 import { articlePermalink } from './siteProfile';
-import { productOffer } from './offer';
+import { buildAndValidateArticleSchema, publicationDate, publicationImageUrl, safePublicationLink } from './seoSuite';
 import { featuredImageFigure, renderMediaCredit, safeEditorialImageUrl } from './mediaRights';
 import { renderRelatedVideos } from './publicationExtras';
 import {planArticleLayout,type PlannedSection} from './articleLayoutPlan';
@@ -28,6 +28,10 @@ export function generateFoundForwardCss(): string {
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+a:focus-visible, button:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+article, .article-header, .article-content { min-width:0; overflow-wrap:anywhere; }
+article img { max-width:100%; height:auto; }
+.article-content pre { max-width:100%; overflow-x:auto; white-space:pre; }
 body {
   margin: 0;
   color: var(--ink);
@@ -920,10 +924,10 @@ function renderSection(section: Section, index: number, hint?:PlannedSection, at
       }
 
       const buttonText = section.productButtonText || 'Check Current Price ↗';
-      const button = /^https?:\/\//i.test(section.productUrl || '') ? `
-        <a href="${escapeHtml(section.productUrl)}" target="_blank" rel="sponsored noopener noreferrer nofollow" class="product-btn">${escapeHtml(buttonText)}</a>` : '';
+      const button = safePublicationLink(section.productUrl) ? `
+        <a href="${escapeHtml(safePublicationLink(section.productUrl))}" target="_blank" rel="sponsored noopener noreferrer nofollow" class="product-btn">${escapeHtml(buttonText)}</a>` : '';
 
-      const mediaHtml = section.productImageUrl ? `
+      const mediaHtml = safeEditorialImageUrl(section.productImageUrl) ? `
         <div class="product-card-media">
           <img src="${escapeHtml(safeEditorialImageUrl(section.productImageUrl))}" alt="${escapeHtml(section.productName || 'Product')}" loading="lazy" referrerpolicy="no-referrer" />
           ${section.productImageCredit?'<div style="font-size:11px;line-height:1.4">'+renderMediaCredit(section.productImageCredit)+'</div>':''}
@@ -937,7 +941,7 @@ function renderSection(section: Section, index: number, hint?:PlannedSection, at
           ${tag}
           ${name}
           ${price}
-          ${section.productSourceDate||section.productLinkReview ? `<p class="product-source-note" style="font-size:12px;opacity:.78">${section.productSourceType==='merchant-lead'?'Listing lead; page facts not verified':section.productSourceType==='merchant-link'?'Merchant source':'Reference source'}${section.productSourceDate?' captured '+escapeHtml(section.productSourceDate):''}. ${/^https?:\/\//i.test(section.productSourceUrl||'')?`<a href="${escapeHtml(section.productSourceUrl)}" target="_blank" rel="noopener noreferrer">Source ↗</a>. `:''}Check exact product, price and availability.${section.productLinkReview?' Replacement link needs review.':''}</p>` : ''}
+          ${section.productSourceDate||section.productLinkReview ? `<p class="product-source-note" style="font-size:12px;opacity:.78">${section.productSourceType==='merchant-lead'?'Listing lead; page facts not verified':section.productSourceType==='merchant-link'?'Merchant source':'Reference source'}${section.productSourceDate?' captured '+escapeHtml(section.productSourceDate):''}. ${safePublicationLink(section.productSourceUrl)?`<a href="${escapeHtml(safePublicationLink(section.productSourceUrl))}" target="_blank" rel="noopener noreferrer">Source ↗</a>. `:''}Check exact product, price and availability.${section.productLinkReview?' Replacement link needs review.':''}</p>` : ''}
         </div>
       </div>
       ${verdict}
@@ -975,8 +979,8 @@ function renderSection(section: Section, index: number, hint?:PlannedSection, at
       const showPrice = section.comparisonRows?.some(r => r.price);
       const showLink = section.comparisonRows?.some(r => r.url);
       const rows = (section.comparisonRows || []).map((r, rIdx) => {
-        const thumb = r.imageUrl ? `<img src="${escapeHtml(r.imageUrl)}" alt="${escapeHtml(r.item)}" class="comparison-thumb" loading="lazy" referrerpolicy="no-referrer" />` : '';
-        const buyBtn = /^https?:\/\//i.test(r.url || '') ? `<a href="${escapeHtml(r.url)}" target="_blank" rel="sponsored noopener noreferrer nofollow" class="table-buy-btn">View details ↗</a>` : '';
+        const thumb = safeEditorialImageUrl(r.imageUrl) ? `<img src="${escapeHtml(safeEditorialImageUrl(r.imageUrl))}" alt="${escapeHtml(r.item)}" class="comparison-thumb" loading="lazy" referrerpolicy="no-referrer" />` : '';
+        const buyBtn = safePublicationLink(r.url) ? `<a href="${escapeHtml(safePublicationLink(r.url))}" target="_blank" rel="sponsored noopener noreferrer nofollow" class="table-buy-btn">View details ↗</a>` : '';
         const awardTag = r.award ? `<span style="font-size:10px;text-transform:uppercase;color:var(--coral);font-weight:700;display:block;letter-spacing:0.06em">${escapeHtml(r.award)}</span>` : '';
         const strengthSnippet = `<span style="color:#2e6a4f;font-weight:600;font-size:12px">✓ ${escapeHtml(r.strength || r.specs || '—')}</span>`;
         const weaknessSnippet = `<span style="color:#b23b2b;font-size:12px">✕ ${escapeHtml(r.weakness || '—')}</span>`;
@@ -1043,7 +1047,7 @@ function renderSection(section: Section, index: number, hint?:PlannedSection, at
     case 'image_caption': {
       return `
     <figure class="article-figure" id="${sectionAnchorId}" ${dataSecAttr}>
-      <img src="${escapeHtml(safeEditorialImageUrl(section.imageUrl))}" alt="${escapeHtml(section.imageAlt || section.heading || 'Article illustration')}" loading="lazy" referrerpolicy="no-referrer" />
+      ${safeEditorialImageUrl(section.imageUrl)?`<img src="${escapeHtml(safeEditorialImageUrl(section.imageUrl))}" alt="${escapeHtml(section.imageAlt || section.heading || 'Article illustration')}" loading="lazy" referrerpolicy="no-referrer" />`:''}
       ${section.imageCaption || section.imageCredit ? `<figcaption>${escapeHtml(section.imageCaption || '')} ${renderMediaCredit(section.imageCredit)}</figcaption>` : ''}
     </figure>`;
     }
@@ -1098,84 +1102,7 @@ function renderSection(section: Section, index: number, hint?:PlannedSection, at
  * Builds the structured JSON-LD schema for Article, FAQPage, and Product ItemList.
  */
 export function generateSchemaJson(data: ArticleData): string {
-  const slug = slugify(data.slug || data.title);
-  const base = data.canonicalBase.replace(/\/$/, '');
-  const url = articlePermalink(data);
-
-  const schemaItems: any[] = [
-    {
-      "@context": "https://schema.org",
-      "@type": "Article",
-      "headline": data.title,
-      "description": data.description,
-      "datePublished": data.date,
-      "dateModified": data.updatedAt || data.date,
-      "author": {
-        "@type": "Organization",
-        "name": data.author || "Editorial team",
-        ...(base?{url:base}:{})
-      },
-      ...(data.heroLabel?.trim()?{publisher:{"@type":"Organization","name":data.heroLabel,...(base?{url:base}:{})}}:{}),
-      ...(url?{mainEntityOfPage:{"@type":"WebPage","@id":url}}:{})
-    }
-  ];
-
-  if (data.featuredImageUrl) {
-    schemaItems[0].image = [data.featuredImageUrl];
-  }
-
-  // FAQPage Schema
-  const faqSections = data.sections.filter(s => s.type === 'faq' && s.faqItems && s.faqItems.length > 0);
-  if (faqSections.length > 0) {
-    const faqEntities: any[] = [];
-    faqSections.forEach(s => {
-      s.faqItems?.forEach(item => {
-        if (item.question && item.answer) {
-          faqEntities.push({
-            "@type": "Question",
-            "name": item.question,
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": item.answer
-            }
-          });
-        }
-      });
-    });
-
-    if (faqEntities.length > 0) {
-      schemaItems.push({
-        "@context": "https://schema.org",
-        "@type": "FAQPage",
-        "mainEntity": faqEntities
-      });
-    }
-  }
-
-  // ItemList Schema for Product Roundups (Google Carousel & Review Snippet)
-  const productPicks = data.sections.filter(s => s.type === 'product_pick' && s.productName);
-  if (productPicks.length > 0) {
-    const productEntities = productPicks.map((p, idx) => ({
-      "@type": "ListItem",
-      "position": idx + 1,
-      "item": {
-        "@type": "Product",
-        "name": p.productName,
-        "image": p.productImageUrl || data.featuredImageUrl,
-        "description": p.productVerdict || data.description,
-        "offers": productOffer(p.productPrice, p.productUrl)
-      }
-    }));
-
-    schemaItems.push({
-      "@context": "https://schema.org",
-      "@type": "ItemList",
-      "itemListElement": productEntities
-    });
-  }
-
-  if (data.sources?.length) schemaItems[0].citation = data.sources.map(s => s.uri).filter(uri => /^https?:\/\//i.test(uri));
-  return JSON.stringify(schemaItems.length === 1 ? schemaItems[0] : schemaItems, null, 2).replace(/</g, '\\u003c');
+  return JSON.stringify(buildAndValidateArticleSchema(data).jsonLdObject, null, 2).replace(/</g, '\\u003c');
 }
 
 /**
@@ -1193,14 +1120,16 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
 
   const tocHtml = data.showTableOfContents !== false ? generateTableOfContents(data.sections) : '';
   const sources = data.sources || [];
-  const links = sources.map((source, i) => /^https?:\/\//i.test(source.uri)
-    ? `<li id="source-${i+1}"><a href="${escapeHtml(source.uri)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title || source.uri)}</a></li>` : '');
+  const links = sources.map((source, i) => safePublicationLink(source.uri)
+    ? `<li id="source-${i+1}"><a href="${escapeHtml(safePublicationLink(source.uri))}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title || source.uri)}</a></li>` : '');
   const sectionsHtml = data.sections.map((s, idx) => {
     const ids = s.sourceIds?.filter(i => Number.isInteger(i) && links[i-1]) || [];
     const refs = ids.map(i => `<a href="#source-${i}" title="${escapeHtml(sources[i-1].title)}">[${i}]</a>`).join(' ');
     return renderSection(s, idx,layout.sections.find(h=>h.sectionId===s.id),layout.atAGlance?.sectionId===s.id) + (refs ? `<div class="section-refs" data-source-ids="${ids.join(',')}">Sources ${refs}</div>` : '') + (adPositions.has(adSource.sections.findIndex(original=>original.id===s.id)) ? renderReservedAdSlot(adPositions.get(adSource.sections.findIndex(original=>original.id===s.id))!,Boolean(options.draftPreview)) : '');
   }).join('\n') + (links.some(Boolean) ? `<aside class="article-sources"><h2>Sources</h2><ol>${links.join('')}</ol></aside>` : '') + renderRelatedVideos(data.videoReferences);
-  const schemaMarkup = generateSchemaJson(data);
+  const schemaMarkup = generateSchemaJson(adSource);
+  const socialImage=publicationImageUrl(adSource.featuredImageUrl);
+  const published=publicationDate(data.date);
 
   const previewSyncBridge = `  <script>
     // Interactive Split-Editor Synchronization Bridge
@@ -1254,7 +1183,7 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
       tocHtml,
       sectionsHtml,
       schemaMarkup,
-      bridgeScript: previewSyncBridge,
+      bridgeScript: options.draftPreview ? previewSyncBridge : '',
       layoutPreset:layout.preset,
     });
   }
@@ -1280,13 +1209,14 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
   <meta property="og:description" content="${escapeHtml(data.description)}">
   ${url?`<meta property="og:url" content="${escapeHtml(url)}">`:''}
   ${data.heroLabel?.trim()?`<meta property="og:site_name" content="${escapeHtml(data.heroLabel)}">`:''}
-  <meta property="article:published_time" content="${escapeHtml(data.date)}">
-  ${data.featuredImageUrl ? `<meta property="og:image" content="${escapeHtml(data.featuredImageUrl)}">` : ''}
+  ${published?`<meta property="article:published_time" content="${escapeHtml(published)}">`:''}
+  ${socialImage ? `<meta property="og:image" content="${escapeHtml(socialImage)}">` : ''}
 
   <!-- Twitter Card -->
-  <meta name="twitter:card" content="${data.featuredImageUrl ? 'summary_large_image' : 'summary'}">
+  <meta name="twitter:card" content="${socialImage ? 'summary_large_image' : 'summary'}">
   <meta name="twitter:title" content="${escapeHtml(data.title)}">
   <meta name="twitter:description" content="${escapeHtml(data.description)}">
+  ${socialImage?`<meta name="twitter:image" content="${escapeHtml(socialImage)}">`:''}
 
   <!-- Schema.org JSON-LD -->
   <script type="application/ld+json">
@@ -1308,9 +1238,9 @@ ${schemaMarkup}
         <h1>${escapeHtml(data.title)}</h1>
         <p class="article-meta">${escapeHtml(data.description)}</p>
         <div class="article-byline">
-          <span>By ${escapeHtml(data.author || 'Editorial team')}</span>
-          <span>•</span>
-          <time datetime="${escapeHtml(data.date)}">${escapeHtml(data.date)}</time>
+          ${data.author?.trim()?`<span>By ${escapeHtml(data.author)}</span>`:''}
+          ${data.author?.trim()&&published?'<span aria-hidden="true">•</span>':''}
+          ${published?`<time datetime="${escapeHtml(published)}">${escapeHtml(data.date)}</time>`:''}
         </div>
       </header>
 
@@ -1329,8 +1259,8 @@ ${sectionsHtml}
   </main>
 
   ${(() => {
-    const topProduct = data.sections.find(s => s.type === 'product_pick' && s.productUrl);
-    if (data.floatingAffiliateBar === false || !topProduct) return '';
+    const topProduct = data.sections.find(s => s.type === 'product_pick' && safePublicationLink(s.productUrl));
+    if (data.floatingAffiliateBar !== true || !topProduct) return '';
     return `
   <!-- Floating Sticky Affiliate Conversion Bar -->
   <aside id="ff-floating-bar" class="ff-floating-bar" aria-label="Editor recommendation">
@@ -1341,7 +1271,7 @@ ${sectionsHtml}
         ${topProduct.productPrice ? `<span class="ff-floating-price">${escapeHtml(topProduct.productPrice)}</span>` : ''}
       </div>
       <div class="ff-floating-actions">
-        <a href="${escapeHtml(topProduct.productUrl || '#')}" target="_blank" rel="sponsored noopener nofollow" class="ff-floating-cta">
+        <a href="${escapeHtml(safePublicationLink(topProduct.productUrl))}" target="_blank" rel="sponsored noopener nofollow" class="ff-floating-cta">
           ${escapeHtml(topProduct.productButtonText || 'Check Best Price ↗')}
         </a>
         <button type="button" class="ff-floating-close" onclick="var b=document.getElementById('ff-floating-bar');if(b)b.style.display='none'" aria-label="Dismiss">×</button>
@@ -1464,53 +1394,7 @@ ${sectionsHtml}
   </script>`;
   })()}
 
-  <script>
-    // Editorial Interactive Split-Editor Synchronization Bridge
-    (function() {
-      if (window.parent && window.parent !== window) {
-        document.addEventListener('click', function(e) {
-          // If click was on a real link or close button, do not hijack
-          var link = e.target.closest('a[href]');
-          if (link) {
-            var href = link.getAttribute('href') || '';
-            // srcdoc resolves fragment links against the embedding app URL.
-            // Scroll inside the article instead of navigating the preview.
-            if (href.startsWith('#')) {
-              e.preventDefault();
-              var anchor = document.getElementById(href.slice(1));
-              if (anchor) anchor.scrollIntoView({ block: 'start' });
-            }
-            return;
-          }
-          if (e.target.closest('button')) return;
-          var block = e.target.closest('[data-section-id]');
-          if (block) {
-            var sId = block.getAttribute('data-section-id');
-            window.parent.postMessage({ type: 'SECTION_CLICKED_IN_PREVIEW', sectionId: sId }, '*');
-          }
-        });
-
-        window.addEventListener('message', function(ev) {
-          if (!ev.data) return;
-          if (ev.data.type === 'SCROLL_TO_SECTION' && ev.data.sectionId) {
-            var target = document.querySelector('[data-section-id="' + ev.data.sectionId + '"]');
-            if (target) {
-              target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              target.style.transition = 'outline 0.3s ease, box-shadow 0.3s ease';
-              target.style.outline = '2px solid #ed765c';
-              target.style.outlineOffset = '6px';
-              target.style.boxShadow = '0 0 0 8px rgba(237, 118, 92, 0.12)';
-              setTimeout(function() {
-                target.style.outline = '';
-                target.style.outlineOffset = '';
-                target.style.boxShadow = '';
-              }, 2200);
-            }
-          }
-        });
-      }
-    })();
-  </script>
+  ${options.draftPreview ? previewSyncBridge : ''}
 </body>
 </html>`;
 }
@@ -1533,7 +1417,7 @@ export function generateSitemapEntryXml(data: ArticleData): string {
   if(!url)return '';
   return `  <url>
     <loc>${escapeHtml(url)}</loc>
-    <lastmod>${escapeHtml(data.date)}</lastmod>
+    ${publicationDate(data.updatedAt)||publicationDate(data.date)?`<lastmod>${escapeHtml(publicationDate(data.updatedAt)||publicationDate(data.date))}</lastmod>`:''}
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>`;

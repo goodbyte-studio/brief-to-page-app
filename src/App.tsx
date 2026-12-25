@@ -6,6 +6,8 @@ import {applyReviewedMedia, type ArticleMediaPlan} from './utils/articleMediaPla
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Header, MainWorkspaceTab } from './components/Header';
 import { AutoBlogStudio } from './components/AutoBlogStudio';
+import {readCheckpoint} from './utils/researchCheckpoint';
+import { PublishingStudio, SuppliedNotesPanel } from './components/PublishingStudio';
 import {
   type HubSubTab,
   type PinnedWebPage,
@@ -114,7 +116,7 @@ export default function App() {
   const [lastSavedTime, setLastSavedTime] = useState<string>('');
   const [saveFailed, setSaveFailed] = useState(false);
   const pendingBackgroundDrafts = useRef<SavedDraftEntry[]>([]);
-  const [activeTab, setActiveTab] = useState<MainWorkspaceTab>('auto');
+  const [activeTab, setActiveTab] = useState<MainWorkspaceTab>(()=>readCheckpoint()?'auto':'publish');
   const activeTabRef=useRef(activeTab); activeTabRef.current=activeTab;
   const [guideStage,setGuideStage]=useState<'edit'|'seo'|'media'|'export'>('edit');
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('seo');
@@ -950,7 +952,7 @@ export default function App() {
 
       <main id="studio-workspace" className="studio-main flex-1 w-full" tabIndex={-1}>
         <div className="workbench-context" aria-label="Current workspace">
-          <div><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeTab==='auto'?'Write':activeTab==='editor'?'Editor':activeTab==='studio'?(studioSubTab==='seo'?'SEO & GEO':'Themes'):hubSubTab==='browser'?'Web sources':hubSubTab==='stores'?'Store products':hubSubTab==='skills'?'Writing skills':'AI & Research'}</strong></div>
+          <div><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeTab==='publish'?'Publishing Studio':activeTab==='auto'?'Write':activeTab==='editor'?'Editor':activeTab==='studio'?(studioSubTab==='seo'?'SEO & GEO':'Themes'):hubSubTab==='browser'?'Web sources':hubSubTab==='stores'?'Store products':hubSubTab==='skills'?'Writing skills':'AI & Research'}</strong></div>
           <div className="workbench-context-status">{currentArticle.sections.length? <span title={currentArticle.title}>{currentArticle.title||'Untitled draft'}</span>:<span>No article open</span>}<span className="workbench-context-badge">{savedDrafts.length} saved</span></div>
         </div>
         {saveFailed && <div role="alert" className="bg-amber-50 px-4 py-3 text-sm text-amber-900 text-center">
@@ -961,6 +963,18 @@ export default function App() {
           <div className="ml-auto flex flex-wrap gap-2">
             {activeTab==='studio'?<button className="compose-secondary" onClick={()=>{setGuideStage('media');setEditorLayout('write');setActiveTab('editor')}}>Continue to links &amp; media</button>:guideStage==='media'||guideStage==='export'?<><button className="compose-secondary" onClick={()=>setIsAffiliateModalOpen(true)}>Review affiliate links</button><button className="compose-secondary" onClick={()=>{setGuideStage('export');setIsExportModalOpen(true)}}>Review export</button></>:<button className="compose-secondary" onClick={()=>{setGuideStage('seo');setStudioSubTab('seo');setActiveTab('studio')}}>Continue to SEO &amp; GEO</button>}
           </div></section>}
+        <div hidden={activeTab !== 'publish'}>
+          <PublishingStudio onWrite={()=>setActiveTab('auto')} onCreate={supplied=>{
+            const article=applySiteProfile(supplied,activeTheme);
+            // Explicit article metadata takes precedence over a theme default.
+            if(supplied.author)article.author=supplied.author;
+            if(supplied.canonicalBase)article.canonicalBase=supplied.canonicalBase;
+            if(!saveDraft(currentArticleRef.current)||!saveDraft(article))return false;
+            setUndoStack([]);setCurrentArticle(article);setGuideStage('edit');setActiveTab('editor');
+            showToast('Page draft prepared. Review the article and export when ready.');
+            return true;
+          }}/>
+        </div>
         <div hidden={activeTab !== 'auto'}>
           <AutoBlogStudio
             activeArticleId={currentArticle.id}
@@ -1038,6 +1052,7 @@ export default function App() {
         <React.Suspense fallback={<p role="status" className="p-6">Loading workspace…</p>}>
         {activeTab === 'editor' && (
           <div className="studio-editor max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-4">
+            {currentArticle.publicationOrigin==='supplied'&&<SuppliedNotesPanel key={currentArticle.id} article={currentArticle} onChange={fields=>handleUpdateArticle(fields)}/>}
             {/* Clean Unified Editor Toolbar */}
             <div className="studio-editor-toolbar bg-white border border-[#e5e7eb] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex items-center gap-2 text-sm">
@@ -1131,6 +1146,7 @@ export default function App() {
               {showEditorTools && (
                 <div id="editor-more-tools" className="w-full flex flex-wrap items-center gap-2 border-t border-[#e5e7eb] pt-3">
                   <span className="text-[11px] font-semibold text-[#5f6368]">Article tools</span>
+                {currentArticle.publicationOrigin!=='supplied'&&<>
                 <label className="compose-field"><span>Expand by</span><select aria-label="Expansion amount" value={expansionTarget} onChange={e=>setExpansionTarget(Number(e.target.value))} disabled={isExpandingArticle} className="compose-select"><option value={450}>A short section</option><option value={700}>Useful detail</option><option value={1100}>Deeper coverage</option></select></label>
                 <button type="button" disabled={isExpandingArticle||isPolishingArticle} onClick={handleExpandArticle} className="h-9 px-3 bg-[#20534a] text-white rounded-lg text-xs font-semibold disabled:opacity-60">{isExpandingArticle?'Expanding article…':'Expand article'}</button>
                 {/* 1-Click Polish Article with Active Writing Skill */}
@@ -1149,6 +1165,7 @@ export default function App() {
                   <span>{isPolishingArticle ? 'Polishing...' : `Polish · ${activeSkill.badge}`}</span>
                 </button>
 
+                </>}
                 {/* Quick Store Product Import Button */}
                 <button
                   type="button"

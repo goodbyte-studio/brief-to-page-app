@@ -3,7 +3,7 @@ import React,{useState} from 'react';
 import {Sparkles,FileEdit,BookMarked,ShieldCheck,Download,UploadCloud,Cpu,Palette,Globe,ShoppingBag,Feather,PanelLeftClose,PanelLeftOpen,Menu,X,ChevronRight,Rss,Lightbulb,BookOpen} from 'lucide-react';
 import type {HubSubTab} from './LocalAiWebHub';
 
-export type MainWorkspaceTab = 'auto' | 'editor' | 'studio' | 'ai';
+export type MainWorkspaceTab = 'publish' | 'auto' | 'editor' | 'studio' | 'ai';
 interface HeaderProps {
   activeTab: MainWorkspaceTab;
   studioSubTab: 'seo' | 'themes';
@@ -26,7 +26,8 @@ export const Header: React.FC<HeaderProps> = ({activeTab,studioSubTab,hubSubTab,
  const isHub=(id:HubSubTab)=>activeTab==='ai'&&hubSubTab===id;
  const groups:Array<{title:string;items:NavItem[]}>= [
    {title:'Create',items:[
-    {label:'Write',icon:Sparkles,action:()=>onChangeTab('auto'),active:activeTab==='auto',primary:true,emphasis:true},
+    {label:'Publishing Studio',icon:FileEdit,action:()=>onChangeTab('publish'),active:activeTab==='publish',primary:true,emphasis:true},
+    {label:'Write',icon:Sparkles,action:()=>onChangeTab('auto'),active:activeTab==='auto',primary:true},
     {label:'Editor',icon:FileEdit,action:()=>onChangeTab('editor'),active:activeTab==='editor',primary:true}
    ]},
    {title:'Research',items:[
@@ -57,7 +58,7 @@ export const Header: React.FC<HeaderProps> = ({activeTab,studioSubTab,hubSubTab,
  return <header className="studio-header workbench-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} onKeyDown={event=>{if(event.key==="Escape"&&mobileOpen)setMobileOpen(false)}}>
    <a href="#studio-workspace" className="workbench-skip">Skip to workspace</a>
    <div className="workbench-brand-row">
-    <button type="button" className="workbench-brand" aria-label="Brief to Page home" onClick={()=>{onChangeTab('auto');setMobileOpen(false)}}>
+    <button type="button" className="workbench-brand" aria-label="Brief to Page home" onClick={()=>{onChangeTab('publish');setMobileOpen(false)}}>
      <span className="studio-brand-mark">B→P</span>
      <span className="workbench-brand-title">Brief to Page<small>Editorial workspace</small></span>
     </button>

@@ -28,7 +28,7 @@ test('buildAndValidateArticleSchema generates valid Schema.org @graph without fa
   const report = buildAndValidateArticleSchema(article);
 
   assert.ok(report.detectedTypes.includes('BlogPosting'));
-  assert.ok(report.detectedTypes.includes('BreadcrumbList'));
+  assert.ok(!report.detectedTypes.includes('BreadcrumbList'), 'No fabricated invisible breadcrumb hierarchy');
   assert.ok(report.jsonLdScript.includes('<script type="application/ld+json">'));
   assert.ok(!report.jsonLdScript.includes('aggregateRating'), 'Honesty Gate: must not fabricate aggregateRating');
 });

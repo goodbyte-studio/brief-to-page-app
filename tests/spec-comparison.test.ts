@@ -184,7 +184,8 @@ describe('Editorial — Side-by-Side Spec & Award Matrix Suite', () => {
       assert.ok(html.includes('Best Value'), 'Must render award badge');
       assert.ok(html.includes('Verified lowest price ($25.00)'), 'Must render evidence rationale');
       assert.ok(html.includes('Ceramic · 380g'), 'Must render verified specs snippet');
-      assert.ok(html.includes('Editorial Interactive Split-Editor Synchronization Bridge'), 'Must include split sync script');
+      assert.ok(!html.includes('SECTION_CLICKED_IN_PREVIEW'), 'Published HTML must not carry editor bridge');
+      assert.ok(generateArticleHtml(testArticle, undefined, {draftPreview:true}).includes('SECTION_CLICKED_IN_PREVIEW'), 'Draft preview must include split sync script');
     });
   });
 

@@ -36,7 +36,7 @@ export function localPublicationReview(article:ArticleData):{updates:Partial<Art
  if(!desc&&firstSentence)updates.description=firstSentence;
  if(!article.slug?.trim()&&title)updates.slug=slugify(title);
  if(words>0&&!article.readTime?.trim())updates.readTime=Math.max(1,Math.ceil(words/220))+' min read';
- const sourced=article.sources?.some(s=>/^https?:\/\//i.test(s.uri))||false;
+ const sourced=article.sources?.some(s=>{try{const u=new URL(s.uri);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password}catch{return false}})||false;
  const productCards=article.sections.filter(s=>s.type==='product_pick');
  const commercial=['roundup','review','versus'].includes(article.frameworkType||'')||productCards.length>0;
  const productRows=article.sections.flatMap(s=>s.comparisonRows||[]).filter(r=>commercial||Boolean(r.url));

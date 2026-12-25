@@ -1,4 +1,5 @@
-import { articlePermalink } from './siteProfile';
+import { articlePermalink, normalizedSiteBase } from './siteProfile';
+import { safeEditorialImageUrl } from './mediaRights';
 import type { ArticleData, SearchIntent, Section } from '../types';
 import { productOffer } from './offer';
 import { slugify } from './markdown';
@@ -133,7 +134,7 @@ export function extractArticleMetrics(article: ArticleData) {
   let hasTakeaways = false;
   let hasHowToSteps = false;
   let imageCount = article.featuredImageUrl ? 1 : 0;
-  let imagesWithAlt = article.featuredImageUrl ? 1 : 0;
+  let imagesWithAlt = article.featuredImageUrl && article.featuredImageAlt?.trim() ? 1 : 0;
   let affiliateLinkCount = 0;
 
   for (const sec of article.sections || []) {
@@ -151,10 +152,10 @@ export function extractArticleMetrics(article: ArticleData) {
     }
     if (sec.type === 'product_pick') {
       productCount += 1;
-      if (sec.productUrl) affiliateLinkCount += 1;
+      if (safePublicationLink(sec.productUrl)) affiliateLinkCount += 1;
       if (sec.productImageUrl) {
         imageCount += 1;
-        imagesWithAlt += 1;
+        if (sec.productName?.trim()) imagesWithAlt += 1;
       }
       sec.productPros?.forEach((p) => { fullText += ` ${p}`; });
       sec.productCons?.forEach((c) => { fullText += ` ${c}`; });
@@ -162,7 +163,8 @@ export function extractArticleMetrics(article: ArticleData) {
     if (sec.type === 'comparison_table' && sec.comparisonRows?.length) {
       hasComparisonTable = true;
       sec.comparisonRows.forEach((r) => {
-        if (r.url) affiliateLinkCount += 1;
+        if (safePublicationLink(r.url)) affiliateLinkCount += 1;
+        if (r.imageUrl) { imageCount += 1; if (r.item?.trim()) imagesWithAlt += 1; }
         fullText += ` ${r.item} ${r.bestFor} ${r.verdict} ${r.specs || ''}`;
       });
     }
@@ -220,197 +222,108 @@ export function extractArticleMetrics(article: ArticleData) {
  * Builds and validates a complete Schema.org @graph JSON-LD bundle for an ArticleData draft.
  * Mirrors claude-seo's `/seo schema` validator with Honesty Gate checks (never fabricates ratings).
  */
-export function buildAndValidateArticleSchema(article: ArticleData): SchemaValidationReport {
-  const base = (article.canonicalBase || '').replace(/\/$/, '');
-  const slug = slugify(article.slug || article.title || 'article');
-  const articleUrl = `${base}/blog/${slug}.html`;
-  const isoDate = article.date || new Date().toISOString().slice(0, 10);
-  const isoUpdated = article.updatedAt || isoDate;
+/** Safe HTTP(S) link, with no credentials or controls. No network request. */
+export function safePublicationLink(value?: string): string {
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value)) return '';
+  try {
+    const u = new URL(value.trim());
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : '';
+  } catch { return ''; }
+}
 
+/** Absolute network image only for search/social metadata; data images remain in the article. */
+export function publicationImageUrl(value?: string): string {
+  return safePublicationLink(safeEditorialImageUrl(value));
+}
+export function publicationDate(value?: string): string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const calendar = new Date(value.slice(0, 10) + 'T00:00:00Z');
+  return calendar.toISOString().slice(0, 10) === value.slice(0, 10) ? value : '';
+}
+
+export function buildAndValidateArticleSchema(article: ArticleData): SchemaValidationReport {
+  const base = normalizedSiteBase(article.canonicalBase);
+  const articleUrl = articlePermalink(article);
+  const isoDate = publicationDate(article.date);
+  const isoUpdated = publicationDate(article.updatedAt);
   const graph: Record<string, unknown>[] = [];
   const detectedTypes: string[] = [];
   const warnings: string[] = [];
   const passedChecks: string[] = [];
-
-  // 1. BlogPosting / Article Schema
-  const articleNode: Record<string, unknown> = {
+  const title = article.title?.trim();
+  const node: Record<string, unknown> = {
     '@type': 'BlogPosting',
-    '@id': `${articleUrl}#article`,
-    headline: article.title || 'Untitled Article',
-    description: article.description || '',
-    datePublished: isoDate,
-    dateModified: isoUpdated,
-    author: {
-      '@type': 'Person',
-      name: article.author || 'Editorial team',
-    },
-    publisher: {
-      '@type': 'Organization',
-      name: article.heroLabel || 'Editorial team',
-      url: base,
-    },
-    mainEntityOfPage: {
-      '@type': 'WebPage',
-      '@id': articleUrl,
-    },
-    articleSection: article.category || 'Editorial',
+    ...(articleUrl ? { '@id': articleUrl + '#article', mainEntityOfPage: {'@type':'WebPage','@id':articleUrl} } : {}),
+    ...(title ? { headline: title } : {}),
+    ...(article.description?.trim() ? {description: article.description.trim()} : {}),
+    ...(isoDate ? {datePublished:isoDate} : {}),
+    ...(isoUpdated ? {dateModified:isoUpdated} : {}),
+    ...(article.author?.trim() ? {author:{'@type':'Person',name:article.author.trim()}} : {}),
+    ...(article.heroLabel?.trim() ? {publisher:{'@type':'Organization',name:article.heroLabel.trim(),...(base?{url:base}:{})}} : {}),
+    ...(article.category?.trim() ? {articleSection:article.category.trim()} : {}),
   };
-
-  if (article.featuredImageUrl) {
-    articleNode.image = [article.featuredImageUrl];
-    passedChecks.push('BlogPosting includes featured image for rich cards and Google Discover.');
-  } else {
-    warnings.push('Add a featured image URL to support useful article presentation; rich results are not guaranteed.');
-  }
-
-  if (article.primaryKeyword) {
-    articleNode.keywords = [
-      article.primaryKeyword,
-      ...(article.secondaryKeywords || []),
-    ].join(', ');
-    passedChecks.push(`Keywords property populated with "${article.primaryKeyword}".`);
-  } else {
-    warnings.push('Set a primary keyword so structured metadata aligns with search intent.');
-  }
-
-  if (!article.description || article.description.length < 110) {
-    warnings.push('Meta description is brief; add more detail only if useful to readers.');
-  } else {
-    passedChecks.push(`Meta description length (${article.description.length} chars) is present; actual search snippets may differ.`);
-  }
-
-  graph.push(articleNode);
+  const image = publicationImageUrl(article.featuredImageUrl);
+  if (image) {
+    node.image = [image];
+    passedChecks.push('BlogPosting has a public image URL; verify image rights and crawler access.');
+  } else warnings.push('No absolute public featured image URL for search metadata. Embedded images are still visible in the article.');
+  const keywords = [article.primaryKeyword, ...(article.secondaryKeywords || [])].filter(k=>typeof k==='string'&&k.trim()).map(k=>k!.trim());
+  if (keywords.length) node.keywords = [...new Set(keywords)].join(', ');
+  if (!articleUrl) warnings.push('Set a valid website and article URL before publication; canonical and page identifiers are omitted.');
+  if (!title) warnings.push('Title is missing.');
+  if (!isoDate) warnings.push('Publication date is missing or invalid.');
+  if (!article.author?.trim()) warnings.push('Add the actual author name if available.');
+  if (!article.description?.trim() || article.description.length < 60 || article.description.length > 180) warnings.push('Review the search description for accurate, readable coverage.');
+  const citation = [...new Set((article.sources || []).map(s=>safePublicationLink(s.uri)).filter(Boolean))];
+  if(citation.length) node.citation = citation;
+  graph.push(node);
   detectedTypes.push('BlogPosting');
 
-  // 2. BreadcrumbList Schema
-  graph.push({
-    '@type': 'BreadcrumbList',
-    '@id': `${articleUrl}#breadcrumb`,
-    itemListElement: [
-      {
-        '@type': 'ListItem',
-        position: 1,
-        name: 'Home',
-        item: base,
-      },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: article.category || 'Journal',
-        item: `${base}/blog/`,
-      },
-      {
-        '@type': 'ListItem',
-        position: 3,
-        name: article.title || 'Article',
-        item: articleUrl,
-      },
-    ],
-  });
-  detectedTypes.push('BreadcrumbList');
-  passedChecks.push('BreadcrumbList hierarchy generated for clean SERP path display.');
-
-  // 3. FAQPage Schema
-  const faqItems = (article.sections || [])
-    .filter((s) => s.type === 'faq' && s.faqItems?.length)
-    .flatMap((s) => s.faqItems || [])
-    .filter((f) => f.question?.trim() && f.answer?.trim());
-
-  if (faqItems.length > 0) {
-    graph.push({
-      '@type': 'FAQPage',
-      '@id': `${articleUrl}#faq`,
-      mainEntity: faqItems.map((f) => ({
-        '@type': 'Question',
-        name: f.question.trim(),
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: f.answer.trim(),
-        },
-      })),
-    });
+  // No BreadcrumbList: current article templates do not render a breadcrumb
+  // hierarchy; a fabricated hierarchy would mismatch visible content.
+  const faqItems = (article.sections || []).filter(s=>s.type==='faq').flatMap(s=>s.faqItems||[]).filter(f=>f.question?.trim()&&f.answer?.trim());
+  if (faqItems.length) {
+    graph.push({'@type':'FAQPage',...(articleUrl?{'@id':articleUrl+'#faq'}:{}),mainEntity:faqItems.map(f=>({'@type':'Question',name:f.question.trim(),acceptedAnswer:{'@type':'Answer',text:f.answer.trim()}}))});
     detectedTypes.push('FAQPage');
-    passedChecks.push(`FAQPage schema generated with ${faqItems.length} supplied Q&A entries; verify accuracy before publication.`);
-  } else {
-    warnings.push('No FAQ section found. Add questions only when they benefit readers; rich results are not guaranteed.');
+    passedChecks.push('FAQ schema mirrors supplied questions and answers; eligibility for rich results is not guaranteed.');
   }
-
-  // 4. ItemList / Product Schema (Honesty Gate: only emit price/rating if explicitly present)
-  const productPicks = (article.sections || []).filter(
-    (s) => s.type === 'product_pick' && s.productName?.trim()
-  );
-
-  if (productPicks.length > 0) {
-    graph.push({
-      '@type': 'ItemList',
-      '@id': `${articleUrl}#products`,
-      name: article.title || 'Curated Products',
-      numberOfItems: productPicks.length,
-      itemListElement: productPicks.map((p, idx) => {
-        const prod: Record<string, unknown> = {
-          '@type': 'Product',
-          name: p.productName,
-          description: p.productVerdict || p.body || '',
-        };
-        if (p.productImageUrl) prod.image = p.productImageUrl;
-        const offer = productOffer(p.productPrice, p.productUrl);
-        if (offer) prod.offers = offer;
-        return {
-          '@type': 'ListItem',
-          position: idx + 1,
-          item: prod,
-        };
-      }),
-    });
-    detectedTypes.push('ItemList', 'Product');
-    passedChecks.push(`ItemList + Product schema generated for ${productPicks.length} curated picks (Honesty Gate: no fabricated aggregate ratings).`);
+  const picks=(article.sections||[]).filter(s=>s.type==='product_pick'&&s.productName?.trim());
+  if(picks.length){
+    graph.push({'@type':'ItemList',...(articleUrl?{'@id':articleUrl+'#products'}:{}),...(title?{name:title}:{}),numberOfItems:picks.length,
+      itemListElement:picks.map((p,idx)=>{
+        const prod:Record<string,unknown>={'@type':'Product',name:p.productName!.trim()};
+        const verdict=(p.productVerdict||p.body||'').trim();
+        if(verdict)prod.description=verdict;
+        const productImage=publicationImageUrl(p.productImageUrl);
+        if(productImage)prod.image=productImage;
+        const link=safePublicationLink(p.productUrl);
+        // Offer claims need an explicit eligible source record, not an
+        // unverified listing lead or price guessed from article prose.
+        const offer=!p.productLinkReview&&p.productSourceType&&p.productSourceType!=='merchant-lead'&&safePublicationLink(p.productSourceUrl)&&publicationDate(p.productSourceDate)&&link?productOffer(p.productPrice,link):undefined;
+        if(offer)prod.offers=offer;
+        return {'@type':'ListItem',position:idx+1,item:prod};
+      })});
+    detectedTypes.push('ItemList','Product');
+    passedChecks.push('Product schema mirrors supplied product cards; no invented ratings, stock or substitute images.');
   }
-
-  // 5. HowTo Schema
-  const howToSteps = (article.sections || [])
-    .filter((s) => s.type === 'how_to_steps' && s.tutorialSteps?.length)
-    .flatMap((s) => s.tutorialSteps || []);
-
-  if (howToSteps.length > 0) {
-    graph.push({
-      '@type': 'HowTo',
-      '@id': `${articleUrl}#howto`,
-      name: article.title,
-      description: article.description,
-      step: howToSteps.map((st, idx) => ({
-        '@type': 'HowToStep',
-        position: idx + 1,
-        name: st.title,
-        text: st.instruction,
-      })),
-    });
+  const steps=(article.sections||[]).filter(s=>s.type==='how_to_steps').flatMap(s=>s.tutorialSteps||[]).filter(s=>s.title?.trim()&&s.instruction?.trim());
+  if(steps.length){
+    graph.push({'@type':'HowTo',...(articleUrl?{'@id':articleUrl+'#howto'}:{}),...(title?{name:title}:{}),step:steps.map((st,idx)=>({'@type':'HowToStep',position:idx+1,name:st.title.trim(),text:st.instruction.trim()}))});
     detectedTypes.push('HowTo');
-    passedChecks.push(`HowTo schema generated with ${howToSteps.length} sequential steps.`);
+    passedChecks.push('HowTo mirrors supplied instructions, not automatic search eligibility.');
   }
-
-  const jsonLdObject = {
-    '@context': 'https://schema.org',
-    '@graph': graph,
-  };
-
-  const jsonLdScript = `<script type="application/ld+json">\n${JSON.stringify(jsonLdObject, null, 2).replace(/</g, '\\u003c')}\n</script>`;
-
-  return {
-    detectedTypes,
-    isValid: warnings.length === 0,
-    warnings,
-    passedChecks,
-    jsonLdScript,
-    jsonLdObject,
-  };
+  const jsonLdObject={'@context':'https://schema.org','@graph':graph};
+  const jsonLdScript='<script type="application/ld+json">\n'+JSON.stringify(jsonLdObject,null,2).replace(/</g,'\\u003c')+'\n</script>';
+  return {detectedTypes,isValid:Boolean(title),warnings,passedChecks,jsonLdScript,jsonLdObject};
 }
 
 /**
  * Generates a clean llms.txt specification for the publication and active article.
  */
 export function buildLlmsTxt(article: ArticleData): string {
-  const base = (article.canonicalBase || '').replace(/\/$/, '');
-  const slug = slugify(article.slug || article.title || 'article');
+  const canonical = articlePermalink(article);
   const brand = article.heroLabel || 'Editorial team';
   const takeaways = (article.sections || [])
     .filter((s) => s.type === 'key_takeaways' && s.takeaways?.length)
@@ -423,10 +336,10 @@ export function buildLlmsTxt(article: ArticleData): string {
   const lines = [
     `# ${brand}`,
     ``,
-    `> Independent editorial journal, hands-on buying guides, and evidence-grounded product comparisons.`,
+    `> Editorial publication. Review source links and claims before publication.`,
     ``,
     `## Featured Publication`,
-    `- [${article.title || 'Untitled Guide'}](${base}/blog/${slug}.html): ${article.description || 'Comprehensive buying guide and editorial review.'}`,
+    canonical ? `- [${article.title}](${canonical}): ${article.description || ''}` : `- ${article.title}: ${article.description || ''}`,
     ``,
     `## Key Facts & Summary`,
     ...(takeaways.length > 0
@@ -441,9 +354,9 @@ export function buildLlmsTxt(article: ArticleData): string {
   lines.push(
     ``,
     `## Citation & Editorial Policy`,
-    `- Canonical URL: ${base}/blog/${slug}.html`,
+    `- Canonical URL: ${canonical || 'Not configured'}`,
     `- Author: ${article.author || brand}`,
-    `- Affiliate Disclosure: ${article.affiliateDisclosure ? 'Explicit FTC disclosure published; recommendations remain editorially independent.' : 'Editorial content.'}`
+    `- Affiliate Disclosure: ${article.affiliateDisclosure ? 'Affiliate disclosure included; verify adequacy for your publication.' : 'Editorial content.'}`
   );
 
   return lines.join('\n');

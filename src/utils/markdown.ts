@@ -26,51 +26,50 @@ export function calculateReadTime(text: string): string {
   return `${minutes} min read`;
 }
 
-export function formatRichText(text: string = ''): string {
-  if (!text) return '';
+/** Safe inline formatting. Code and link targets are treated as literal
+ * data, not edited by emphasis substitutions. Raw HTML is never enabled. */
+function formatInline(text:string):string {
+ const token=/(`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g;
+ let result='',last=0;
+ const emphasis=(value:string)=>escapeHtml(value).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/\*([^*]+?)\*/g,'<em>$1</em>').replace(/(^|[^\p{L}\p{N}_])_([^_]+?)_(?=$|[^\p{L}\p{N}_])/gu,'$1<em>$2</em>');
+ for(const match of text.matchAll(token)){
+   const index=match.index??0;result+=emphasis(text.slice(last,index));
+   const literal=match[0];
+   if(literal.startsWith('`'))result+='<code>'+escapeHtml(literal.slice(1,-1))+'</code>';
+   else{
+     const parts=/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(literal)!;
+     try {const u=new URL(parts[2]); if(u.username||u.password)throw Error('unsafe');result+='<a href="'+escapeHtml(parts[2])+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(parts[1])+'</a>';}
+     catch{result+=escapeHtml(literal);}
+   }
+   last=index+literal.length;
+ }
+ return result+emphasis(text.slice(last));
+}
 
-  // First safely escape HTML
-  let content = escapeHtml(text);
-
-  // Bold: **text**
-  content = content.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-
-  // Italic: *text* or _text_
-  content = content.replace(/\*([^\*]+?)\*/g, '<em>$1</em>');
-  content = content.replace(/_([^_]+?)_/g, '<em>$1</em>');
-
-  // Markdown links: [anchor](https://...)
-  content = content.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-
-  // Split lines to detect blockquotes and lists
-  const lines = content.split('\n');
-  const result: string[] = [];
-  let inList = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (line.startsWith('- ') || line.startsWith('• ') || line.startsWith('* ')) {
-      if (!inList) {
-        result.push('<ul>');
-        inList = true;
-      }
-      result.push(`<li>${line.substring(2)}</li>`);
-    } else {
-      if (inList) {
-        result.push('</ul>');
-        inList = false;
-      }
-      if (line.startsWith('&gt; ') || line.startsWith('> ')) {
-        result.push(`<blockquote>${line.replace(/^(&gt;|>)\s*/, '')}</blockquote>`);
-      } else if (line.length > 0) {
-        result.push(`<p>${line}</p>`);
-      }
-    }
-  }
-
-  if (inList) {
-    result.push('</ul>');
-  }
-
-  return result.join('\n');
+export function formatRichText(text:string=''):string {
+ if(!text)return '';
+ const lines=text.replace(/\r\n?/g,'\n').split('\n'),out:string[]=[];
+ let list:'ul'|'ol'|undefined;let fence='',code:string[]=[];
+ const endList=()=>{if(list)out.push('</'+list+'>');list=undefined;};
+ const endCode=()=>{out.push('<pre><code>'+escapeHtml(code.join('\n'))+'</code></pre>');code=[];fence='';};
+ for(const raw of lines){
+   const marker=/^\s{0,3}(`{3,}|~{3,})/.exec(raw);
+   if(fence){if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length)endCode();else code.push(raw);continue;}
+   if(marker){endList();fence=marker[1];continue;}
+   const line=raw.trim();
+   const bullet=/^[-•*]\s+(.+)$/.exec(line),ordered=/^(\d+)[.)]\s+(.+)$/.exec(line);
+   const kind=bullet?'ul':ordered?'ol':undefined;
+   if(kind){
+     if(list!==kind){endList();list=kind;out.push(kind==='ol'&&Number(ordered?.[1])!==1?'<ol start="'+Number(ordered?.[1])+'">':'<'+kind+'>');}
+     out.push('<li>'+formatInline(bullet?.[1]??ordered![2])+'</li>');continue;
+   }
+   endList();
+   if(!line)continue;
+   const heading=/^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+   if(heading){const level=Math.min(6,Math.max(3,line.match(/^#+/)![0].length));out.push('<h'+level+'>'+formatInline(heading[1])+'</h'+level+'>');}
+   else if(/^>\s?/.test(line))out.push('<blockquote>'+formatInline(line.replace(/^>\s?/,''))+'</blockquote>');
+   else out.push('<p>'+formatInline(line)+'</p>');
+ }
+ endList();if(fence)endCode();
+ return out.join('\n');
 }

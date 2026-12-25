@@ -86,6 +86,8 @@ try {
       return route.continue();
     });
     await page.goto(base);
+    await page.getByRole('region',{name:'Publishing Studio'}).waitFor();
+    await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Write',exact:true}).click();
     await page.getByText('Nothing drafted yet.').waitFor();
     await page.getByRole('button',{name:'RSS research',exact:true}).waitFor();
     for(const label of ['RSS research','Find ideas','Research only · no AI']){const bounds=await page.getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.height>=44&&bounds.width>=150);}
@@ -170,7 +172,7 @@ try {
     await click('Write');
     await page.setViewportSize({width:390,height:844});
     if(process.env.BRIEF_CAPTURE_DIR){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-mobile.png',fullPage:true});}
-    for(const label of ['Write','Editor','SEO & GEO','Themes','AI & Research']){const bounds=await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390);}
+    for(const label of ['Publishing Studio','Write','Editor','SEO & GEO','Themes','AI & Research']){const bounds=await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:label,exact:true}).boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390);}
     await page.getByRole('button',{name:'Open workspace menu'}).click();await page.getByRole('button',{name:/Open saved drafts/}).waitFor();
     if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-sidebar-mobile-menu.png'});
     await page.getByRole('button',{name:'Close workspace menu'}).click();

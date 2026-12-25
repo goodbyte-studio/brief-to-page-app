@@ -10,7 +10,7 @@ export function normalizedArticleDirectory(value?:string):string {
 }
 export function articlePermalink(article:Pick<ArticleData,'canonicalBase'|'slug'|'title'|'articleDirectory'>):string {
  const base=normalizedSiteBase(article.canonicalBase); if(!base)return '';
- const dir=normalizedArticleDirectory(article.articleDirectory);return `${base}/${dir?dir+'/':''}${slugify(article.slug||article.title)}.html`;
+ const dir=normalizedArticleDirectory(article.articleDirectory),slug=slugify(article.slug||article.title);return slug?`${base}/${dir?dir+'/':''}${slug}.html`:'';
 }
 export function applySiteProfile(article:ArticleData, theme:ArticleTheme):ArticleData{
  const base=normalizedSiteBase(theme.siteBaseUrl);
