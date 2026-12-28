@@ -68,7 +68,7 @@ test('actual input-first workspace creates a complete editable local draft and d
  const themed=await readFile(themedPath!,'utf8');
  assert.match(themed,/https:\/\/journal\.example\/stories\/a-practical-workshop-guide\.html/);
  assert.match(themed,/Fixture journal/);assert.match(themed,/Fixture byline/);
- assert.match(themed,/--coral:#a84b3d/);assert.match(themed,/aria-label="Footer"/);
+ assert.match(themed,/--accent:#984b40/);assert.match(themed,/aria-label="Footer"/);
  assert.doesNotMatch(themed,/fonts\.(googleapis|gstatic)\.com/);
  assert.deepEqual(calls,[]);assert.deepEqual(errors,[]);
  await page.reload();await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Editor',exact:true}).click();

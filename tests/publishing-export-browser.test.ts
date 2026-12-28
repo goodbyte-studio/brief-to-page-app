@@ -47,15 +47,17 @@ test('Found & Forward v5 imported profile renders matching responsive article, n
  const article=applySiteProfile({...STARTER_TEMPLATES[0],title:'A useful article for thoughtful readers',featuredImageUrl:'',floatingAffiliateBar:false,sections:[{id:'body',type:'heading_text',heading:'A useful detail',body:'Original synthetic editorial text. '.repeat(20)+'VeryLongUnbrokenToken'.repeat(20)}]},theme);
  const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,headless:true});
  try{
-  for(const width of [320,390,768,1440]){
-   const page=await browser.newPage({viewport:{width,height:900}});
+  for(const width of [320,390,768,1440])for(const colorScheme of ['light','dark'] as const){
+   const page=await browser.newPage({viewport:{width,height:900},colorScheme});
    const errors:string[]=[];const network:string[]=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',route=>{network.push(route.request().url());return route.abort()});
    await page.setContent(generateArticleHtml(article,theme));
-   const style=await page.evaluate(()=>({window:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,bg:getComputedStyle(document.body).backgroundColor,ink:getComputedStyle(document.body).color,heading:getComputedStyle(document.querySelector('h1')!).fontFamily,accent:getComputedStyle(document.documentElement).getPropertyValue('--coral').trim(),paper:getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()}));
-   assert.ok(style.scroll<=style.window+1,JSON.stringify(style));assert.equal(style.bg,'rgb(248, 244, 236)');assert.equal(style.ink,'rgb(36, 35, 35)');assert.match(style.heading,/Georgia/);assert.equal(style.accent,'#a84b3d');assert.equal(style.paper,'#fffdf9');
-   assert.equal(await page.locator('h1').count(),1);assert.equal(await page.locator('.journal-header .brand-mark').innerText(),'F+');
+   const style=await page.evaluate(()=>({window:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,bg:getComputedStyle(document.body).backgroundColor,ink:getComputedStyle(document.body).color,heading:getComputedStyle(document.querySelector('h1')!).fontFamily,accent:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),paper:getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()}));
+   assert.ok(style.scroll<=style.window+1,JSON.stringify(style));assert.equal(style.bg,colorScheme==='dark'?'rgb(33, 31, 29)':'rgb(248, 246, 240)');assert.equal(style.ink,colorScheme==='dark'?'rgb(248, 246, 240)':'rgb(36, 35, 33)');assert.match(style.heading,/Baskerville/);assert.equal(style.accent,colorScheme==='dark'?'#edac98':'#984b40');assert.equal(style.paper,colorScheme==='dark'?'#2a2725':'#fffdfa');
+   assert.equal(await page.locator('h1').count(),1);assert.equal(await page.locator('.journal-header .brand-mark').textContent(),'F+');
+   assert.equal(await page.locator('.journal-header').evaluate(el=>getComputedStyle(el).position),'sticky');
+   assert.equal(await page.locator('.article').evaluate(el=>getComputedStyle(el).backgroundColor),colorScheme==='dark'?'rgb(42, 39, 37)':'rgb(255, 253, 250)');
    assert.deepEqual(await page.locator('nav[aria-label="Primary"] a').allTextContents(),['Collection','Journal','Categories']);
    assert.deepEqual(await page.locator('nav[aria-label="Footer"] a').allTextContents(),['About','Affiliate disclosure','Privacy','Journal']);
    assert.equal(await page.locator('a[href="https://journal.example/#collection"]').count(),1);

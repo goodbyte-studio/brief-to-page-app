@@ -82,7 +82,7 @@ RULES:
  */
 export const BUILTIN_THEMES: ArticleTheme[] = [
   {id:DEFAULT_THEME_ID,name:'Neutral Editorial',description:'Standalone editorial article; no site navigation or default website identity.',isBuiltIn:true,htmlTemplate:'',customCss:'',fontSummary:'Playfair Display + DM Sans',swatches:{bg:'#f8f4ec',surface:'#fffdf8',ink:'#173a36',accent:'#ed765c'},createdAt:'2026-01-01',updatedAt:'2026-01-01'},
-  {id:'found-forward-live',layoutVariant:'found-forward-v5',name:'Found & Forward',siteName:'Found & Forward',siteBaseUrl:'https://foundnforward.42web.io',siteArticleDirectory:'blog',siteAdSlotsDefault:false,description:'Warm editorial paper and serif headings matched to the Found & Forward Journal profile. Ads off by default.',isBuiltIn:true,htmlTemplate:'',customCss:'',fontSummary:'Georgia + system sans',swatches:{bg:'#f8f4ec',surface:'#fffdf9',ink:'#242323',accent:'#a84b3d'},createdAt:'2026-12-25',updatedAt:'2026-12-25'},
+  {id:'found-forward-live',layoutVariant:'found-forward-v5',name:'Found & Forward',siteName:'Found & Forward',siteBaseUrl:'https://foundnforward.42web.io',siteArticleDirectory:'blog',siteAdSlotsDefault:false,description:'Warm editorial paper and serif headings matched to the Found & Forward Journal profile. Ads off by default.',isBuiltIn:true,htmlTemplate:'',customCss:'',fontSummary:'Baskerville / Palatino + system sans',swatches:{bg:'#f8f6f0',surface:'#fffdfa',ink:'#242321',accent:'#984b40'},createdAt:'2026-12-25',updatedAt:'2026-12-25'},
   {
     id: BUILTIN_FOUND_FORWARD_ID,
     name: 'Classic Editorial (legacy profile)',
@@ -599,7 +599,7 @@ export function importThemeProfile(value:unknown,id:string,now:string):ArticleTh
  if(typeof p.name!=='string'||p.name.trim().length<2||typeof p.htmlTemplate!=='string'||p.htmlTemplate.length>500000||(typeof p.customCss==='string'&&p.customCss.length>150000))throw new Error('Invalid theme JSON file.');
  const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
  const variant=normalizedLayoutVariant(p.layoutVariant,p.id);
- const palette=variant?{bg:'#f8f4ec',surface:'#fffdf9',ink:'#242323',accent:'#a84b3d'}:{bg:'#ffffff',surface:'#f8fafc',ink:'#202124',accent:'#1a73e8'};
+ const palette=variant?{bg:'#f8f6f0',surface:'#fffdfa',ink:'#242321',accent:'#984b40'}:{bg:'#ffffff',surface:'#f8fafc',ink:'#202124',accent:'#1a73e8'};
  const swatches={...palette};
  if(p.swatches&&typeof p.swatches==='object'){
    for(const k of Object.keys(swatches) as (keyof typeof swatches)[]){
@@ -613,5 +613,5 @@ export function importThemeProfile(value:unknown,id:string,now:string):ArticleTh
    siteArticleDirectory:typeof p.siteArticleDirectory==='string'?normalizedArticleDirectory(p.siteArticleDirectory.slice(0,100)):undefined,
    siteAdSlotsDefault:typeof p.siteAdSlotsDefault==='boolean'?p.siteAdSlotsDefault:undefined,
    htmlTemplate:sanitizeThemeHtml(p.htmlTemplate),customCss:sanitizeThemeCss(clean(p.customCss,150000)),
-   fontSummary:clean(p.fontSummary,80)||(variant?'Georgia + system sans':'Custom Typography'),swatches,createdAt:now,updatedAt:now};
+   fontSummary:clean(p.fontSummary,80)||(variant?'Baskerville / Palatino + system sans':'Custom Typography'),swatches,createdAt:now,updatedAt:now};
 }

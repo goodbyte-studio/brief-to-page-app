@@ -132,10 +132,10 @@ describe('Found & Forward v5 portable layout',()=>{
   assert.equal(imported.htmlTemplate,'');assert.equal(imported.siteBaseUrl,'https://journal.example/site');
   assert.equal(imported.siteArticleDirectory,'stories/notes');
   assert.equal(imported.siteAuthor,'Writer');assert.equal(imported.siteAdSlotsDefault,false);
-  assert.deepEqual(imported.swatches,{bg:'#f8f4ec',surface:'#fffdf9',ink:'#242323',accent:'#a84b3d'});
+  assert.deepEqual(imported.swatches,{bg:'#f8f6f0',surface:'#fffdfa',ink:'#242321',accent:'#984b40'});
   const article=applySiteProfile({...STARTER_TEMPLATES[0],featuredImageUrl:'',floatingAffiliateBar:false},imported);
   const html=generateArticleHtml(article,imported);
-  assert.match(html,/--muted:#625e56/);assert.match(html,/--focus:#185abd/);assert.match(html,/--serif:Georgia/);
+  assert.match(html,/--muted:#67625a/);assert.match(html,/--focus:#185abd/);assert.match(html,/--serif:"Baskerville"/);
   assert.doesNotMatch(html,/fonts\.(googleapis|gstatic)\.com/);
   for(const target of ['/#collection','/stories/notes/index.html','/#categories','/about.html','/affiliate-disclosure.html','/privacy.html'])assert.ok(html.includes('href="https://journal.example/site'+target+'"'));
   assert.match(html,/BreadcrumbList/);assert.match(html,/aria-label="Breadcrumb"/);

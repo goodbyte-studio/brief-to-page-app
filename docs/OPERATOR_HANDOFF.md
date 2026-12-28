@@ -31,6 +31,12 @@ The maintained official source and update channel is [goodbyte-studio/brief-to-p
 
 A synthetic cross-version test checks the previous version's draft export against the maintained restore implementation, including unsaved edits, metadata, visible content, duplicate skips and conflict recovery. It is not a guarantee about your own browser state or third-party connections. Do not delete your only recoverable backup.
 
+## Reusable website themes
+
+Select Found & Forward v5 in Themes Studio to use the native article layout: the compact catalog's light/dark palette, system serif/sans fonts, responsive branded navigation and footer, and visible breadcrumb metadata. It contains no remote font request and follows the reader's system color preference; interactive storefront controls are not reproduced in a standalone article.
+
+Export or import a `.theme.json` to retain the native layout choice, site name, HTTPS base, article directory, default byline and advertisement preference. Duplicate a built-in profile to set a different website base, and review its actual page links and canonical before export. Custom HTML still uses the normal sanitized template path, not the native v5 layout. The old hosting endpoint is not activated by selecting a theme.
+
 ## Publisher activation is optional and separate
 
 The website profile and reviewed HTTPS connection are present, but the live endpoint is not installed or activated by this source download. Keep tokens unset until an authorized operator has a compatible website, backup, private environment storage and recovery plan. The default path is local export. Use [the staging-only bridge guide](../integrations/found-forward/README.md) before activating: direct local origin, fixed HTTPS destination, DNS-pinned connection, short-lived preflight receipt, explicit content-bound approval and remote validation. The endpoint accepts the reviewed built-in article layout only; other themes can use manual export. It rejects existing slugs, updates staged index/sitemap files and stops when an interrupted transaction needs reconciliation. Never run manual FTP or another writer concurrently. The app does not connect YouTube, guarantee ranking, approve ads, or verify affiliate enrollment.
