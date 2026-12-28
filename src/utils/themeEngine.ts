@@ -601,7 +601,7 @@ export function importThemeProfile(value:unknown,id:string,now:string):ArticleTh
  const variant=normalizedLayoutVariant(p.layoutVariant,p.id);
  const palette=variant?{bg:'#f8f6f0',surface:'#fffdfa',ink:'#242321',accent:'#984b40'}:{bg:'#ffffff',surface:'#f8fafc',ink:'#202124',accent:'#1a73e8'};
  const swatches={...palette};
- if(p.swatches&&typeof p.swatches==='object'){
+ if((!variant||p.htmlTemplate.trim())&&p.swatches&&typeof p.swatches==='object'){
    for(const k of Object.keys(swatches) as (keyof typeof swatches)[]){
      const v=(p.swatches as Record<string,unknown>)[k];
      if(typeof v==='string'&&/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v))swatches[k]=v;
@@ -613,5 +613,5 @@ export function importThemeProfile(value:unknown,id:string,now:string):ArticleTh
    siteArticleDirectory:typeof p.siteArticleDirectory==='string'?normalizedArticleDirectory(p.siteArticleDirectory.slice(0,100)):undefined,
    siteAdSlotsDefault:typeof p.siteAdSlotsDefault==='boolean'?p.siteAdSlotsDefault:undefined,
    htmlTemplate:sanitizeThemeHtml(p.htmlTemplate),customCss:sanitizeThemeCss(clean(p.customCss,150000)),
-   fontSummary:clean(p.fontSummary,80)||(variant?'Baskerville / Palatino + system sans':'Custom Typography'),swatches,createdAt:now,updatedAt:now};
+   fontSummary:variant&&!p.htmlTemplate.trim()?'Baskerville / Palatino + system sans':clean(p.fontSummary,80)||'Custom Typography',swatches,createdAt:now,updatedAt:now};
 }

@@ -16,7 +16,8 @@ import {
   Globe,
   FileText,
 } from 'lucide-react';
-import { ArticleData } from '../types';
+import { ArticleData, ArticleTheme } from '../types';
+import { usesFoundForwardLayout } from '../utils/siteProfile';
 import {
   SeoAuditReport,
   SeoActionItem,
@@ -34,6 +35,7 @@ import { type ClientAiConfig, toServerAiPayload } from '../utils/localAiConfig';
 
 interface SeoAuditWorkspaceProps {
   article: ArticleData;
+  articleTheme?: ArticleTheme;
   aiConfig?: ClientAiConfig;
   onUpdateArticle: (updates: Partial<ArticleData>, toastMsg?: string) => void;
   onAutoWriteTopic: (topic: string) => void;
@@ -54,6 +56,7 @@ const escapeHtml = (str: unknown): string =>
 
 export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
   article,
+  articleTheme,
   aiConfig,
   onUpdateArticle,
   onAutoWriteTopic,
@@ -95,7 +98,7 @@ export const SeoAuditWorkspace: React.FC<SeoAuditWorkspaceProps> = ({
   }, [article.id]);
 
   const draftMetrics = useMemo(() => extractArticleMetrics(article), [article]);
-  const schemaReport = useMemo(() => buildAndValidateArticleSchema(article), [article]);
+  const schemaReport = useMemo(() => buildAndValidateArticleSchema(article,articleTheme?usesFoundForwardLayout(articleTheme):undefined), [article,articleTheme]);
   const defaultLlmsTxt = useMemo(() => buildLlmsTxt(article), [article]);
   const readiness = useMemo(() => buildSeoReadiness(article), [article]);
   const currentAuditSnapshot = useMemo(() => JSON.stringify(auditMode==='draft'

@@ -140,8 +140,8 @@ describe('Found & Forward v5 portable layout',()=>{
   for(const target of ['/#collection','/stories/notes/index.html','/#categories','/about.html','/affiliate-disclosure.html','/privacy.html'])assert.ok(html.includes('href="https://journal.example/site'+target+'"'));
   assert.match(html,/BreadcrumbList/);assert.match(html,/aria-label="Breadcrumb"/);
   assert.doesNotMatch(html,/foundnforward\.42web\.io/);
-  const legacy=importThemeProfile({...source,layoutVariant:undefined},'old-layout','2026-12-29');
-  assert.equal(legacy.layoutVariant,'found-forward-v5');
+  const legacy=importThemeProfile({...source,layoutVariant:undefined,swatches:{bg:'#f8f4ec',surface:'#fffdf8',ink:'#242323',accent:'#aa4d3f'},fontSummary:'Old font'},'old-layout','2026-12-29');
+  assert.equal(legacy.layoutVariant,'found-forward-v5');assert.deepEqual(legacy.swatches,imported.swatches);assert.match(legacy.fontSummary!,/Baskerville/);
  });
  it('rejects arbitrary profile origins and unknown renderer IDs, retains sanitizer for custom HTML',()=>{
   const input={name:'Custom',id:'unknown',layoutVariant:'evil',siteBaseUrl:'javascript:alert(1)',siteArticleDirectory:'../../secret',siteAdSlotsDefault:'true',siteAuthor:{unsafe:true},htmlTemplate:'<script>alert(1)</script><main>{{TITLE}}{{CONTENT}}</main>',customCss:'</style><script>x</script>',swatches:{ink:'url(javascript:alert(1))'}};

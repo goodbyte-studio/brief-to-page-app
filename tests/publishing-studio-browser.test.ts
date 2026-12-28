@@ -71,6 +71,9 @@ test('actual input-first workspace creates a complete editable local draft and d
  assert.match(themed,/--accent:#984b40/);assert.match(themed,/aria-label="Footer"/);
  assert.doesNotMatch(themed,/fonts\.(googleapis|gstatic)\.com/);
  assert.deepEqual(calls,[]);assert.deepEqual(errors,[]);
+ await page.getByRole('button',{name:'SEO review',exact:true}).click();
+ await page.getByRole('button',{name:'Schema JSON-LD',exact:true}).click();
+ await page.getByText(/Active types:.*BreadcrumbList/).waitFor();
  await page.reload();await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Editor',exact:true}).click();
  await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
  assert.equal(await page.getByLabel('Article title',{exact:true}).inputValue(),'A practical workshop guide');
