@@ -16,3 +16,17 @@ export function applySiteProfile(article:ArticleData, theme:ArticleTheme):Articl
  const base=normalizedSiteBase(theme.siteBaseUrl);
  return {...article,themeId:theme.id,adSlotsOverride:article.adSlotsOverride??(article.reserveAdSlots===undefined?"inherit":article.reserveAdSlots?"on":"off"),reserveAdSlots:resolveArticleAds(article,theme),...(theme.siteArticleDirectory!==undefined?{articleDirectory:normalizedArticleDirectory(theme.siteArticleDirectory)}:{}),...(base?{canonicalBase:base}:{}),...(theme.siteName?.trim()?{heroLabel:theme.siteName.trim()}:{}),...(theme.siteAuthor?.trim()?{author:theme.siteAuthor.trim()}: {})};
 }
+
+/** A portable native layout identity; custom HTML always keeps its existing sanitizer path. */
+export function normalizedLayoutVariant(value:unknown, legacyId?:unknown):ArticleTheme['layoutVariant'] {
+ return value==='found-forward-v5'||legacyId==='found-forward-live'?'found-forward-v5':undefined;
+}
+export function usesFoundForwardLayout(theme?:ArticleTheme|null):boolean {
+ return Boolean(theme&&normalizedLayoutVariant(theme.layoutVariant,theme.id)&&!theme.htmlTemplate?.trim());
+}
+export function foundForwardNavigation(article:Pick<ArticleData,'canonicalBase'|'articleDirectory'>) {
+ const base=normalizedSiteBase(article.canonicalBase);
+ if(!base)return null;
+ const dir=normalizedArticleDirectory(article.articleDirectory);
+ return {home:base+'/',journal:base+'/'+(dir?dir+'/':'')+'index.html',collection:base+'/#collection',categories:base+'/#categories',about:base+'/about.html',disclosure:base+'/affiliate-disclosure.html',privacy:base+'/privacy.html'};
+}

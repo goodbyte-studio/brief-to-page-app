@@ -1,4 +1,4 @@
-import { articlePermalink, normalizedSiteBase } from './siteProfile';
+import { articlePermalink, normalizedSiteBase, foundForwardNavigation } from './siteProfile';
 import { safeEditorialImageUrl } from './mediaRights';
 import type { ArticleData, SearchIntent, Section } from '../types';
 import { productOffer } from './offer';
@@ -243,7 +243,7 @@ export function publicationDate(value?: string): string {
   return calendar.toISOString().slice(0, 10) === value.slice(0, 10) ? value : '';
 }
 
-export function buildAndValidateArticleSchema(article: ArticleData): SchemaValidationReport {
+export function buildAndValidateArticleSchema(article: ArticleData, nativeFoundForwardBreadcrumb=article.themeId==='found-forward-live'): SchemaValidationReport {
   const base = normalizedSiteBase(article.canonicalBase);
   const articleUrl = articlePermalink(article);
   const isoDate = publicationDate(article.date);
@@ -281,11 +281,12 @@ export function buildAndValidateArticleSchema(article: ArticleData): SchemaValid
   graph.push(node);
   detectedTypes.push('BlogPosting');
 
-  // Only the named Found & Forward template renders this exact breadcrumb.
-  if(article.themeId==='found-forward-live' && base==='https://foundnforward.42web.io' && articleUrl?.startsWith(base+'/blog/') && title){
+  // Only a native shell with a valid site profile renders these visible breadcrumbs.
+  const nav=nativeFoundForwardBreadcrumb?foundForwardNavigation(article):null;
+  if(nav && articleUrl && title){
     graph.push({'@type':'BreadcrumbList','@id':articleUrl+'#breadcrumb',itemListElement:[
-      {'@type':'ListItem',position:1,name:'Home',item:base+'/index.html'},
-      {'@type':'ListItem',position:2,name:'Journal',item:base+'/blog/index.html'},
+      {'@type':'ListItem',position:1,name:'Home',item:nav.home},
+      {'@type':'ListItem',position:2,name:'Journal',item:nav.journal},
       {'@type':'ListItem',position:3,name:title,item:articleUrl}]});
     detectedTypes.push('BreadcrumbList');
   }

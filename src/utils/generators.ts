@@ -1,4 +1,4 @@
-import { articlePermalink } from './siteProfile';
+import { articlePermalink, foundForwardNavigation, usesFoundForwardLayout } from './siteProfile';
 import { buildAndValidateArticleSchema, publicationDate, publicationImageUrl, safePublicationLink } from './seoSuite';
 import { featuredImageFigure, renderMediaCredit, safeEditorialImageUrl } from './mediaRights';
 import { renderRelatedVideos } from './publicationExtras';
@@ -847,6 +847,30 @@ h3 {
 `;
 }
 
+/** The approved native v5 palette; does not load remote fonts or custom CSS. */
+export function generateFoundForwardV5Css():string {
+  const colors=[["#5d7772","var(--muted)"],["#58716c","var(--muted)"],["#68817b","var(--muted)"],["#526d68","var(--muted)"],["#79958e","var(--muted)"],["#4b6660","var(--muted)"],["#55706a","var(--muted)"],["#e26247","#8b3d31"],["#fdfbf7","#fffdf9"],["#ede6da","#ded7c9"]];
+  let css=generateFoundForwardCss();
+  for(const [from,to] of colors)css=css.split(from).join(to);
+  return css+`
+/* Found & Forward v5: native storefront and journal shared tokens */
+:root{--ink:#242323;--cream:#f8f4ec;--paper:#fffdf9;--coral:#a84b3d;--muted:#625e56;--line:#ded7c9;--focus:#185abd;--serif:Georgia,"Times New Roman",serif;--sans:"DM Sans",Inter,"Segoe UI",system-ui,Arial,sans-serif}
+body{background:var(--cream);color:var(--ink);font-family:var(--sans)}
+a:focus-visible,button:focus-visible{outline-color:var(--focus)}
+.journal-header,.journal-footer{max-width:1180px;padding:18px 34px;gap:20px;flex-wrap:wrap}
+.journal-header .brand{font-family:var(--serif);font-size:18px;font-weight:700;letter-spacing:0;text-transform:none;max-width:100%}
+.journal-header .brand-mark{flex:none;border-radius:50%;background:var(--accent,var(--coral));color:var(--paper);font:700 15px/1 var(--serif)}
+.journal-nav,.journal-footer nav{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-width:0}
+.journal-nav a,.journal-footer a{font-weight:600;text-decoration:none}
+.journal-nav a:hover,.journal-footer a:hover{text-decoration:underline}
+.journal-footer{color:var(--muted)}
+.article-header .journal-nav{font-size:12px;gap:8px;margin-bottom:24px;color:var(--muted)}
+.article-header .journal-nav span[aria-current]{overflow-wrap:anywhere;min-width:0}
+.article-header h1,.article-content h2,.article-content h3{font-family:var(--serif)}
+@media(max-width:760px){.journal-header,.journal-footer{padding:16px 20px;gap:14px}.journal-nav,.journal-footer nav{order:initial;width:100%;justify-content:flex-start;gap:12px}.journal-main{padding:34px 16px 60px}.article-header .journal-nav{gap:6px}}
+`;
+}
+
 /**
  * Builds the Clickable Numbered Table of Contents / Index navigation.
  * Clicking each numbered item redirects / smoothly scrolls to that section!
@@ -1101,8 +1125,8 @@ function renderSection(section: Section, index: number, hint?:PlannedSection, at
 /**
  * Builds the structured JSON-LD schema for Article, FAQPage, and Product ItemList.
  */
-export function generateSchemaJson(data: ArticleData): string {
-  return JSON.stringify(buildAndValidateArticleSchema(data).jsonLdObject, null, 2).replace(/</g, '\\u003c');
+export function generateSchemaJson(data: ArticleData, nativeFoundForwardBreadcrumb?:boolean): string {
+  return JSON.stringify(buildAndValidateArticleSchema(data,nativeFoundForwardBreadcrumb).jsonLdObject, null, 2).replace(/</g, '\\u003c');
 }
 
 /**
@@ -1127,7 +1151,11 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
     const refs = ids.map(i => `<a href="#source-${i}" title="${escapeHtml(sources[i-1].title)}">[${i}]</a>`).join(' ');
     return renderSection(s, idx,layout.sections.find(h=>h.sectionId===s.id),layout.atAGlance?.sectionId===s.id) + (refs ? `<div class="section-refs" data-source-ids="${ids.join(',')}">Sources ${refs}</div>` : '') + (adPositions.has(adSource.sections.findIndex(original=>original.id===s.id)) ? renderReservedAdSlot(adPositions.get(adSource.sections.findIndex(original=>original.id===s.id))!,Boolean(options.draftPreview)) : '');
   }).join('\n') + (links.some(Boolean) ? `<aside class="article-sources"><h2>Sources</h2><ol>${links.join('')}</ol></aside>` : '') + renderRelatedVideos(data.videoReferences);
-  const schemaMarkup = generateSchemaJson(adSource);
+  const siteBrand=usesFoundForwardLayout(theme);
+  const nav=siteBrand?foundForwardNavigation(data):null;
+  const siteLabel=escapeHtml(data.heroLabel?.trim()||theme?.siteName?.trim()||'Found & Forward');
+  const siteLink=(href:string,label:string)=>`<a href="${escapeHtml(href)}">${label}</a>`;
+  const schemaMarkup = generateSchemaJson(adSource,Boolean(nav));
   const socialImage=publicationImageUrl(adSource.featuredImageUrl);
   const published=publicationDate(data.date);
 
@@ -1188,8 +1216,7 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
     });
   }
 
-  const siteBrand = theme?.id === "found-forward-live";
-  const siteCss = generateFoundForwardCss() + (siteBrand ? "\n:root{--ink:#242323;--cream:#f8f4ec;--paper:#fffdf8;--coral:#aa4d3f} .journal-nav a{text-decoration:none}" : "");
+  const siteCss = siteBrand?generateFoundForwardV5Css():generateFoundForwardCss();
   const styleTag = data.standaloneCss || siteBrand
     ? `<style>\n${siteCss}\n</style>`
     : `<link rel="stylesheet" href="blog.css">`;
@@ -1226,18 +1253,18 @@ ${schemaMarkup}
   </script>
 
   <!-- Typography & Stylesheet -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
+  ${siteBrand?'':`<link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">`}
   ${styleTag}
 </head>
 <body id="article-top">
-  ${siteBrand?'<header class="journal-header"><a class="brand" href="../index.html">Found &amp; Forward</a><nav class="journal-nav" aria-label="Primary"><a href="../index.html">Home</a><a href="index.html">Journal</a></nav></header>':''}
+  ${nav?`<header class="journal-header"><a class="brand" href="${escapeHtml(nav.home)}"><span class="brand-mark" aria-hidden="true">F+</span><span>${siteLabel}</span></a><nav class="journal-nav" aria-label="Primary">${siteLink(nav.collection,'Collection')}${siteLink(nav.journal,'Journal')}${siteLink(nav.categories,'Categories')}</nav></header>`:''}
   <main class="journal-main">
     <article class="article" data-brief-layout="${layout.preset}">
 
       <header class="article-header">
-        ${siteBrand?'<nav aria-label="Breadcrumb" class="journal-nav"><a href="../index.html">Home</a><span aria-hidden="true">›</span><a href="index.html">Journal</a><span aria-hidden="true">›</span><span aria-current="page">'+escapeHtml(data.title)+'</span></nav>':''}
+        ${nav?`<nav aria-label="Breadcrumb" class="journal-nav">${siteLink(nav.home,'Home')}<span aria-hidden="true">›</span>${siteLink(nav.journal,'Journal')}<span aria-hidden="true">›</span><span aria-current="page">${escapeHtml(data.title)}</span></nav>`:''}
         <p class="eyebrow">${escapeHtml(data.category)} · ${escapeHtml(data.readTime)}</p>
         <h1>${escapeHtml(data.title)}</h1>
         <p class="article-meta">${escapeHtml(data.description)}</p>
@@ -1261,6 +1288,7 @@ ${sectionsHtml}
       </aside>` : ''}
     </article>
   </main>
+  ${nav?`<footer class="journal-footer"><span>${siteLabel}</span><nav aria-label="Footer">${siteLink(nav.about,'About')}${siteLink(nav.disclosure,'Affiliate disclosure')}${siteLink(nav.privacy,'Privacy')}${siteLink(nav.journal,'Journal')}</nav></footer>`:''}
 
   ${(() => {
     const topProduct = data.sections.find(s => s.type === 'product_pick' && safePublicationLink(s.productUrl));

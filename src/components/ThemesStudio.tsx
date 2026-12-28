@@ -29,9 +29,10 @@ import {
   inspectThemeConnectors,
   sanitizeThemeCss,
   sanitizeThemeHtml,
+  importThemeProfile,
 } from '../utils/themeEngine';
 import { generateArticleHtml } from '../utils/generators';
-import { applySiteProfile, normalizedSiteBase } from '../utils/siteProfile';
+import { applySiteProfile, normalizedSiteBase, normalizedArticleDirectory, normalizedLayoutVariant } from '../utils/siteProfile';
 import { triggerFileDownload } from '../utils/htmlImporter';
 import type { ClientAiConfig } from './LocalAiWebHub';
 
@@ -97,6 +98,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
 
   // Theme Builder / Editor state
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [layoutVariant,setLayoutVariant]=useState<ArticleTheme['layoutVariant']>();
   const [name, setName] = useState('');
   const [siteName,setSiteName]=useState('');
   const [siteBaseUrl,setSiteBaseUrl]=useState('');
@@ -131,7 +133,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
     () => ({
       id: editingId || 'preview-draft',
       name: name.trim() || 'Untitled Theme',
-      siteName,siteBaseUrl,siteAuthor,siteArticleDirectory,siteAdSlotsDefault,
+      siteName,siteBaseUrl,siteAuthor,siteArticleDirectory,siteAdSlotsDefault,layoutVariant,
       description: description.trim() || 'Custom article theme',
       isBuiltIn: false,
       htmlTemplate,
@@ -141,7 +143,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
       createdAt: new Date().toISOString().slice(0, 10),
       updatedAt: new Date().toISOString().slice(0, 10),
     }),
-    [editingId, name, description, htmlTemplate, customCss, fontSummary, swatches,siteName,siteBaseUrl,siteAuthor,siteArticleDirectory,siteAdSlotsDefault]
+    [editingId, name, description, htmlTemplate, customCss, fontSummary, swatches,siteName,siteBaseUrl,siteAuthor,siteArticleDirectory,siteAdSlotsDefault,layoutVariant]
   );
 
   const connectorReport = useMemo(() => inspectThemeConnectors(htmlTemplate), [htmlTemplate]);
@@ -163,6 +165,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
 
   const openNewBuilder = () => {
     setEditingId(null);
+    setLayoutVariant(undefined);
     setName('');
     setSiteAdSlotsDefault(false);setSiteArticleDirectory('blog');setSiteName('');setSiteBaseUrl('');setSiteAuthor('');
     setDescription('');
@@ -180,7 +183,9 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
     setSiteAdSlotsDefault(theme.siteAdSlotsDefault===true);setSiteName(theme.siteName||'');setSiteBaseUrl(theme.siteBaseUrl||'');setSiteAuthor(theme.siteAuthor||'');setSiteArticleDirectory(theme.siteArticleDirectory??'blog');
     setDescription(theme.description);
     setFontSummary(theme.fontSummary || 'Custom Site Fonts');
-    setHtmlTemplate(theme.htmlTemplate || BLANK_STARTER_HTML);
+    const variant=normalizedLayoutVariant(theme.layoutVariant,theme.id);
+    setLayoutVariant(variant);
+    setHtmlTemplate(theme.htmlTemplate || (variant?'':BLANK_STARTER_HTML));
     setCustomCss(theme.customCss || '');
     setSwatches({ ...theme.swatches });
     setBuilderFeedback(null);
@@ -327,7 +332,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
         name: cleanName,
         siteName:siteName.trim()||undefined,
         siteBaseUrl:normalizedSiteBase(siteBaseUrl)||undefined,
-        siteAuthor:siteAuthor.trim()||undefined,siteArticleDirectory,siteAdSlotsDefault,
+        siteAuthor:siteAuthor.trim()||undefined,siteArticleDirectory:normalizedArticleDirectory(siteArticleDirectory),siteAdSlotsDefault,layoutVariant,
         description: description.trim() || 'Custom saved article theme',
         isBuiltIn: false,
         htmlTemplate: sanitizeThemeHtml(htmlTemplate),
@@ -363,18 +368,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
         throw new Error('Invalid theme JSON file.');
       }
       const now = new Date().toISOString().slice(0, 10);
-      const imported: ArticleTheme = {
-        id: `theme_${Date.now().toString(36)}`,
-        name: parsed.name.slice(0, 80),
-        description: String(parsed.description || 'Imported custom theme').slice(0, 220),
-        isBuiltIn: false,
-        htmlTemplate: sanitizeThemeHtml(parsed.htmlTemplate),
-        customCss: sanitizeThemeCss(String(parsed.customCss || '')),
-        fontSummary: String(parsed.fontSummary || 'Custom Typography').slice(0, 80),
-        swatches: parsed.swatches || { bg: '#ffffff', surface: '#f8fafc', ink: '#202124', accent: '#1a73e8' },
-        createdAt: now,
-        updatedAt: now,
-      };
+      const imported=importThemeProfile(parsed,`theme_${Date.now().toString(36)}`,now);
       await onImportTheme(imported);
     } catch {
       setBuilderFeedback({ type: 'error', text: 'Selected file is not a valid .theme.json export.' });
@@ -661,7 +655,7 @@ export const ThemesStudio: React.FC<ThemesStudioProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-[#202124]">
                   {editingId ? 'Edit Saved Theme' : 'Add Website / Article Theme'}
-                </h2><button type="button" className="border rounded px-2 py-1 text-xs" onClick={()=>{setHtmlTemplate('');setCustomCss('');}}>Use built-in editorial layout</button>
+                </h2><div className="flex flex-wrap items-center gap-2"><label className="text-xs">Native layout <select className="border rounded p-1" value={layoutVariant||''} onChange={e=>{setLayoutVariant(normalizedLayoutVariant(e.target.value));setHtmlTemplate('');setCustomCss('');}}><option value="">Neutral editorial</option><option value="found-forward-v5">Found &amp; Forward v5</option></select></label><button type="button" className="border rounded px-2 py-1 text-xs" onClick={()=>{setHtmlTemplate('');setCustomCss('');}}>Use built-in editorial layout</button></div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"

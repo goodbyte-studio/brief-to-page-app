@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { STARTER_TEMPLATES } from '../src/constants/templates';
 import { generateArticleHtml } from '../src/utils/generators';
+import { BUILTIN_THEMES, importThemeProfile } from '../src/utils/themeEngine';
+import { applySiteProfile } from '../src/utils/siteProfile';
 import type { ArticleData } from '../src/types';
 
 // Opt-in actual browser integration: never download a browser or invoke AI.
@@ -35,6 +37,30 @@ test('standalone supplied article export fits mobile, preserves text, hides ad p
    assert.equal(await page.locator('a[href^="javascript:"],img[src^="data:text/html"]').count(),0);
    assert.equal(await page.locator('script:not([type="application/ld+json"])').count(),0);
    assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ }finally{await browser.close()}
+});
+
+test('Found & Forward v5 imported profile renders matching responsive article, navigation and offline typography',{skip:!process.env.BROWSER_EXECUTABLE},async()=>{
+ const theme=importThemeProfile({...BUILTIN_THEMES.find(t=>t.id==='found-forward-live')!,siteBaseUrl:'https://journal.example'},'roundtrip','2026-12-29');
+ const article=applySiteProfile({...STARTER_TEMPLATES[0],title:'A useful article for thoughtful readers',featuredImageUrl:'',floatingAffiliateBar:false,sections:[{id:'body',type:'heading_text',heading:'A useful detail',body:'Original synthetic editorial text. '.repeat(20)+'VeryLongUnbrokenToken'.repeat(20)}]},theme);
+ const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,headless:true});
+ try{
+  for(const width of [320,390,768,1440]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   const errors:string[]=[];const network:string[]=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('**/*',route=>{network.push(route.request().url());return route.abort()});
+   await page.setContent(generateArticleHtml(article,theme));
+   const style=await page.evaluate(()=>({window:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,bg:getComputedStyle(document.body).backgroundColor,ink:getComputedStyle(document.body).color,heading:getComputedStyle(document.querySelector('h1')!).fontFamily,accent:getComputedStyle(document.documentElement).getPropertyValue('--coral').trim(),paper:getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()}));
+   assert.ok(style.scroll<=style.window+1,JSON.stringify(style));assert.equal(style.bg,'rgb(248, 244, 236)');assert.equal(style.ink,'rgb(36, 35, 35)');assert.match(style.heading,/Georgia/);assert.equal(style.accent,'#a84b3d');assert.equal(style.paper,'#fffdf9');
+   assert.equal(await page.locator('h1').count(),1);assert.equal(await page.locator('.journal-header .brand-mark').innerText(),'F+');
+   assert.deepEqual(await page.locator('nav[aria-label="Primary"] a').allTextContents(),['Collection','Journal','Categories']);
+   assert.deepEqual(await page.locator('nav[aria-label="Footer"] a').allTextContents(),['About','Affiliate disclosure','Privacy','Journal']);
+   assert.equal(await page.locator('a[href="https://journal.example/#collection"]').count(),1);
+   assert.equal(await page.locator('script:not([type="application/ld+json"])').count(),0);
+   assert.equal(await page.locator('link[rel="stylesheet"]').count(),0);assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
    await page.close();
   }
  }finally{await browser.close()}

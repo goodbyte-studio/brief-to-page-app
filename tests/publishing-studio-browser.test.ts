@@ -53,6 +53,24 @@ test('actual input-first workspace creates a complete editable local draft and d
  assert.ok(!html.includes('LOCAL PRIVATE RESEARCH NOTE'));assert.ok(!html.includes('SECTION_CLICKED_IN_PREVIEW'));
  assert.deepEqual(calls,[]);assert.deepEqual(errors,[]);
  if(process.env.BRIEF_CAPTURE_DIR)await page.screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/publishing-editor-desktop.png',fullPage:true});
+
+ // Real Themes Studio import, activation and user-facing export path.
+ await page.getByTitle(/^Site theme:/).click();
+ await page.getByRole('button',{name:'Import .theme.json'}).waitFor();
+ const profile={id:'found-forward-live',name:'Fixture v5 journal',layoutVariant:'found-forward-v5',description:'Synthetic site profile',htmlTemplate:'',customCss:'',siteName:'Fixture journal',siteBaseUrl:'https://journal.example',siteArticleDirectory:'stories',siteAdSlotsDefault:false,siteAuthor:'Fixture byline'};
+ await page.locator('input[accept=".json"]').setInputFiles({name:'fixture.theme.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(profile))});
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ff_saved_article_themes_v1')||'[]').some((x:any)=>x.name==='Fixture v5 journal'&&x.layoutVariant==='found-forward-v5'&&x.siteArticleDirectory==='stories'&&x.siteBaseUrl==='https://journal.example'));
+ await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Editor',exact:true}).click();
+ await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
+ const themedEvent=page.waitForEvent('download');
+ await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Download HTML',exact:true}).click();
+ const themedFile=await themedEvent;const themedPath=await themedFile.path();assert.ok(themedPath);
+ const themed=await readFile(themedPath!,'utf8');
+ assert.match(themed,/https:\/\/journal\.example\/stories\/a-practical-workshop-guide\.html/);
+ assert.match(themed,/Fixture journal/);assert.match(themed,/Fixture byline/);
+ assert.match(themed,/--coral:#a84b3d/);assert.match(themed,/aria-label="Footer"/);
+ assert.doesNotMatch(themed,/fonts\.(googleapis|gstatic)\.com/);
+ assert.deepEqual(calls,[]);assert.deepEqual(errors,[]);
  await page.reload();await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Editor',exact:true}).click();
  await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
  assert.equal(await page.getByLabel('Article title',{exact:true}).inputValue(),'A practical workshop guide');
