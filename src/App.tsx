@@ -1374,6 +1374,7 @@ export default function App() {
             {studioSubTab === 'seo' ? (
               <SeoAuditWorkspace
                 article={currentArticle}
+                articleTheme={activeTheme}
                 aiConfig={aiConfig}
                 onUpdateArticle={handleUpdateArticle}
                 onOpenReviewControl={target=>{

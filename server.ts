@@ -25,7 +25,7 @@ import { discoverNicheIdeas } from './src/server/nicheIdeas';
 import { discoverRecent, type RecentResearch } from './src/server/recentResearch';
 import { resolveEditorialIntent, AUTOMATIC_STYLE_IDS } from './src/server/editorialIntent';
 import { searchCommonsImages } from './src/server/reusableImages';
-import { normalizedSiteBase } from './src/utils/siteProfile';
+import { normalizedSiteBase, normalizedArticleDirectory, normalizedLayoutVariant } from './src/utils/siteProfile';
 import { publicLink, writeArticle, expandExistingArticle } from './src/server/articleWriter';
 import { endpointApiKey, ProviderError } from './src/server/aiTransport';
 import { SEARCH_INTENTS } from './src/types';
@@ -3788,7 +3788,7 @@ app.post('/api/themes', async (req, res) => {
     if (rawHtml.length > 500_000 || rawCss.length > 150_000) {
       return res.status(400).json({ error: 'Theme HTML/CSS exceeds the maximum allowed size.' });
     }
-    if (!rawHtml.trim() && !rawCss.trim() && !normalizedSiteBase(body.siteBaseUrl)) {
+    if (!rawHtml.trim() && !rawCss.trim() && !normalizedSiteBase(body.siteBaseUrl)&&!normalizedLayoutVariant(body.layoutVariant)) {
       return res.status(400).json({ error: 'Provide either an HTML template or custom CSS for the theme.' });
     }
 
@@ -3808,9 +3808,10 @@ app.post('/api/themes', async (req, res) => {
 
     const cleanTheme = {
       id,
+      layoutVariant:normalizedLayoutVariant(body.layoutVariant),
       name: rawName.slice(0, 80),
       siteName:typeof body.siteName==='string'?body.siteName.trim().slice(0,100):undefined,siteAdSlotsDefault:body.siteAdSlotsDefault===true,
-      siteBaseUrl:normalizedSiteBase(body.siteBaseUrl)||undefined,siteArticleDirectory:typeof body.siteArticleDirectory==='string'?body.siteArticleDirectory.slice(0,100):undefined,
+      siteBaseUrl:normalizedSiteBase(body.siteBaseUrl)||undefined,siteArticleDirectory:typeof body.siteArticleDirectory==='string'?normalizedArticleDirectory(body.siteArticleDirectory.slice(0,100)):undefined,
       siteAuthor:typeof body.siteAuthor==='string'?body.siteAuthor.trim().slice(0,100):undefined,
       description: String(body.description || 'Custom saved article theme').trim().slice(0, 240),
       isBuiltIn: false,

@@ -1,7 +1,7 @@
 name: Found & Forward publishing review
 on:
   push:
-    branches: [review/found-forward-publishing, review/operator-handoff, main]
+    branches: [review/found-forward-publishing, review/operator-handoff, review/found-forward-v5-theme, main]
   workflow_dispatch:
 permissions:
   contents: read

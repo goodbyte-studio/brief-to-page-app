@@ -1,4 +1,4 @@
-import { articlePermalink } from './siteProfile';
+import { articlePermalink, normalizedArticleDirectory, normalizedLayoutVariant, normalizedSiteBase } from './siteProfile';
 import { ArticleData, ArticleTheme } from '../types';
 import { escapeHtml, slugify } from './markdown';
 import { featuredImageFigure, safeEditorialImageUrl } from './mediaRights';
@@ -82,7 +82,7 @@ RULES:
  */
 export const BUILTIN_THEMES: ArticleTheme[] = [
   {id:DEFAULT_THEME_ID,name:'Neutral Editorial',description:'Standalone editorial article; no site navigation or default website identity.',isBuiltIn:true,htmlTemplate:'',customCss:'',fontSummary:'Playfair Display + DM Sans',swatches:{bg:'#f8f4ec',surface:'#fffdf8',ink:'#173a36',accent:'#ed765c'},createdAt:'2026-01-01',updatedAt:'2026-01-01'},
-  {id:'found-forward-live',name:'Found & Forward',siteName:'Found & Forward',siteBaseUrl:'https://foundnforward.42web.io',siteArticleDirectory:'blog',siteAdSlotsDefault:false,description:'Warm editorial paper and serif headings matched to the Found & Forward Journal profile. Ads off by default.',isBuiltIn:true,htmlTemplate:'',customCss:'',fontSummary:'Playfair Display + DM Sans',swatches:{bg:'#f8f4ec',surface:'#fffdf8',ink:'#242323',accent:'#aa4d3f'},createdAt:'2026-12-25',updatedAt:'2026-12-25'},
+  {id:'found-forward-live',layoutVariant:'found-forward-v5',name:'Found & Forward',siteName:'Found & Forward',siteBaseUrl:'https://foundnforward.42web.io',siteArticleDirectory:'blog',siteAdSlotsDefault:false,description:'Warm editorial paper and serif headings matched to the Found & Forward Journal profile. Ads off by default.',isBuiltIn:true,htmlTemplate:'',customCss:'',fontSummary:'Baskerville / Palatino + system sans',swatches:{bg:'#f8f6f0',surface:'#fffdfa',ink:'#242321',accent:'#984b40'},createdAt:'2026-12-25',updatedAt:'2026-12-25'},
   {
     id: BUILTIN_FOUND_FORWARD_ID,
     name: 'Classic Editorial (legacy profile)',
@@ -590,4 +590,28 @@ export function saveActiveThemeId(themeId: string): void {
   } catch (error) { console.error('Error in src.utils.themeEngine.ts:', error);
     // Ignore
   }
+}
+
+/** Import the portable theme's reviewed fields rather than trusting arbitrary JSON. */
+export function importThemeProfile(value:unknown,id:string,now:string):ArticleTheme {
+ if(!value||typeof value!=='object')throw new Error('Invalid theme JSON file.');
+ const p=value as Record<string,unknown>;
+ if(typeof p.name!=='string'||p.name.trim().length<2||typeof p.htmlTemplate!=='string'||p.htmlTemplate.length>500000||(typeof p.customCss==='string'&&p.customCss.length>150000))throw new Error('Invalid theme JSON file.');
+ const clean=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
+ const variant=normalizedLayoutVariant(p.layoutVariant,p.id);
+ const palette=variant?{bg:'#f8f6f0',surface:'#fffdfa',ink:'#242321',accent:'#984b40'}:{bg:'#ffffff',surface:'#f8fafc',ink:'#202124',accent:'#1a73e8'};
+ const swatches={...palette};
+ if((!variant||p.htmlTemplate.trim())&&p.swatches&&typeof p.swatches==='object'){
+   for(const k of Object.keys(swatches) as (keyof typeof swatches)[]){
+     const v=(p.swatches as Record<string,unknown>)[k];
+     if(typeof v==='string'&&/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v))swatches[k]=v;
+   }
+ }
+ const base=normalizedSiteBase(clean(p.siteBaseUrl,2048));
+ return {id,name:clean(p.name,80),description:clean(p.description,220)||'Imported custom theme',isBuiltIn:false,
+   layoutVariant:variant,siteName:clean(p.siteName,100)||undefined,siteBaseUrl:base||undefined,siteAuthor:clean(p.siteAuthor,100)||undefined,
+   siteArticleDirectory:typeof p.siteArticleDirectory==='string'?normalizedArticleDirectory(p.siteArticleDirectory.slice(0,100)):undefined,
+   siteAdSlotsDefault:typeof p.siteAdSlotsDefault==='boolean'?p.siteAdSlotsDefault:undefined,
+   htmlTemplate:sanitizeThemeHtml(p.htmlTemplate),customCss:sanitizeThemeCss(clean(p.customCss,150000)),
+   fontSummary:variant&&!p.htmlTemplate.trim()?'Baskerville / Palatino + system sans':clean(p.fontSummary,80)||'Custom Typography',swatches,createdAt:now,updatedAt:now};
 }

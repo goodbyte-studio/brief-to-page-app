@@ -1,4 +1,4 @@
-import { articlePermalink } from './siteProfile';
+import { articlePermalink, foundForwardNavigation, usesFoundForwardLayout } from './siteProfile';
 import { buildAndValidateArticleSchema, publicationDate, publicationImageUrl, safePublicationLink } from './seoSuite';
 import { featuredImageFigure, renderMediaCredit, safeEditorialImageUrl } from './mediaRights';
 import { renderRelatedVideos } from './publicationExtras';
@@ -847,6 +847,43 @@ h3 {
 `;
 }
 
+/** The approved native v5 palette; does not load remote fonts or custom CSS. */
+export function generateFoundForwardV5Css():string {
+  const colors=[["#5d7772","var(--muted)"],["#58716c","var(--muted)"],["#68817b","var(--muted)"],["#526d68","var(--muted)"],["#79958e","var(--muted)"],["#4b6660","var(--muted)"],["#55706a","var(--muted)"],["#e26247","#8b3d31"],["#fdfbf7","var(--surface)"],["#ede6da","var(--line)"],["var(--paper)","var(--surface)"],["#f0f7ee","var(--accent-soft)"],["#f4ecda","var(--accent-soft)"]];
+  let css=generateFoundForwardCss();
+  for(const [from,to] of colors)css=css.split(from).join(to);
+  return css+`
+/* Found & Forward v5: effective compact-catalog palette and article chrome. */
+:root{--paper:#f8f6f0;--surface:#fffdfa;--ink:#242321;--muted:#67625a;--line:#dedbd2;--accent:#984b40;--accent-soft:#eee6df;--button:#262521;--button-text:#fffdfa;--focus:#185abd;--cream:var(--paper);--coral:var(--accent);--serif:"Baskerville","Palatino Linotype",Palatino,Georgia,serif;--sans:Inter,"Segoe UI",system-ui,sans-serif;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--paper:#211f1d;--surface:#2a2725;--ink:#f8f6f0;--muted:#c7beb0;--line:#4d4843;--accent:#edac98;--accent-soft:#44342f;--button:#f5eee4;--button-text:#242321;color-scheme:dark}.product-pros h4{color:#9bc6a8}.product-cons h4{color:#edac98}}
+html{scroll-padding-top:110px}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.journal-header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line);max-width:none;padding:0;display:block}
+.journal-header-inner{display:flex;align-items:center;justify-content:space-between;max-width:1320px;padding:14px 28px;margin:auto;gap:24px}
+.journal-header .brand{display:inline-flex;align-items:center;gap:10px;font-family:var(--serif);font-size:25px;font-weight:700;letter-spacing:-.035em;text-transform:none;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.journal-header .brand-mark{display:grid;place-items:center;position:relative;flex:none;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);font:800 18px/1 var(--sans);letter-spacing:-2px}
+.journal-header .brand-mark span{position:absolute;top:4px;right:5px;font-size:12px;color:var(--accent-soft)}
+.journal-header .journal-nav{display:flex;align-items:center;gap:26px;font-size:14px;font-weight:600;flex-wrap:wrap;min-width:0}
+.journal-nav a,.journal-footer a{text-decoration:none}
+.journal-nav a:hover,.journal-footer a:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.journal-main{max-width:1320px;padding:20px 28px 50px}
+.article{max-width:760px;margin:20px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:35px}
+.article-header .journal-nav{display:flex;align-items:center;flex-wrap:wrap;font-size:12px;gap:8px;margin-bottom:22px;color:var(--muted);min-width:0}
+.article-header .journal-nav span[aria-current]{overflow-wrap:anywhere;min-width:0}
+.article-header h1{font-family:var(--serif);font-size:clamp(36px,4vw,56px);letter-spacing:-.04em;line-height:1.08}
+.article-content h2,.article-content h3,.product-card-verdict{font-family:var(--serif)}
+.product-cta,.ff-floating-cta{background:var(--button);color:var(--button-text)!important;border-radius:8px}
+.product-cta:hover,.ff-floating-cta:hover{background:var(--button);opacity:.89}
+.ff-floating-bar{background:var(--surface)!important;border-top-color:var(--accent)!important}.ff-floating-badge{background:var(--accent)!important;color:var(--surface)!important}.ff-floating-price{color:var(--accent)!important}.ff-floating-name{color:var(--ink)!important}.ff-floating-close{color:var(--muted)!important}
+.journal-footer{display:grid;grid-template-columns:1fr 1fr;max-width:none;padding:30px max(38px,calc((100% - 1364px)/2));gap:15px;background:var(--surface);color:var(--muted);border-top:1px solid var(--line)}
+.journal-footer nav{display:flex;align-items:center;justify-content:flex-end;gap:17px;flex-wrap:wrap;font-size:13px;min-width:0}
+@media(max-width:1024px){.journal-header-inner,.journal-main{padding-left:20px;padding-right:20px}}
+@media(max-width:760px){.journal-header-inner{display:grid;grid-template-columns:1fr auto;padding:10px 14px;gap:10px}.journal-header .brand{font-size:22px;grid-column:1/-1}.journal-header .journal-nav{grid-column:1/-1;grid-row:2;justify-content:space-between;border-top:1px solid var(--line);padding-top:9px;font-size:13px;gap:10px}.journal-main{padding:8px 14px 32px}.article{padding:20px;margin:8px auto}.article-header .journal-nav{gap:6px;justify-content:flex-start}.journal-footer{padding:22px 15px;grid-template-columns:1fr}.journal-footer nav{justify-content:flex-start;gap:14px}}
+@media(max-width:350px){.journal-header .brand{font-size:19px}}
+`;
+}
+
 /**
  * Builds the Clickable Numbered Table of Contents / Index navigation.
  * Clicking each numbered item redirects / smoothly scrolls to that section!
@@ -1101,8 +1138,8 @@ function renderSection(section: Section, index: number, hint?:PlannedSection, at
 /**
  * Builds the structured JSON-LD schema for Article, FAQPage, and Product ItemList.
  */
-export function generateSchemaJson(data: ArticleData): string {
-  return JSON.stringify(buildAndValidateArticleSchema(data).jsonLdObject, null, 2).replace(/</g, '\\u003c');
+export function generateSchemaJson(data: ArticleData, nativeFoundForwardBreadcrumb?:boolean): string {
+  return JSON.stringify(buildAndValidateArticleSchema(data,nativeFoundForwardBreadcrumb).jsonLdObject, null, 2).replace(/</g, '\\u003c');
 }
 
 /**
@@ -1127,7 +1164,11 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
     const refs = ids.map(i => `<a href="#source-${i}" title="${escapeHtml(sources[i-1].title)}">[${i}]</a>`).join(' ');
     return renderSection(s, idx,layout.sections.find(h=>h.sectionId===s.id),layout.atAGlance?.sectionId===s.id) + (refs ? `<div class="section-refs" data-source-ids="${ids.join(',')}">Sources ${refs}</div>` : '') + (adPositions.has(adSource.sections.findIndex(original=>original.id===s.id)) ? renderReservedAdSlot(adPositions.get(adSource.sections.findIndex(original=>original.id===s.id))!,Boolean(options.draftPreview)) : '');
   }).join('\n') + (links.some(Boolean) ? `<aside class="article-sources"><h2>Sources</h2><ol>${links.join('')}</ol></aside>` : '') + renderRelatedVideos(data.videoReferences);
-  const schemaMarkup = generateSchemaJson(adSource);
+  const siteBrand=usesFoundForwardLayout(theme);
+  const nav=siteBrand?foundForwardNavigation(data):null;
+  const siteLabel=escapeHtml(data.heroLabel?.trim()||theme?.siteName?.trim()||'Found & Forward');
+  const siteLink=(href:string,label:string)=>`<a href="${escapeHtml(href)}">${label}</a>`;
+  const schemaMarkup = generateSchemaJson(adSource,Boolean(nav));
   const socialImage=publicationImageUrl(adSource.featuredImageUrl);
   const published=publicationDate(data.date);
 
@@ -1188,8 +1229,7 @@ export function generateArticleHtml(data: ArticleData, theme?: ArticleTheme | nu
     });
   }
 
-  const siteBrand = theme?.id === "found-forward-live";
-  const siteCss = generateFoundForwardCss() + (siteBrand ? "\n:root{--ink:#242323;--cream:#f8f4ec;--paper:#fffdf8;--coral:#aa4d3f} .journal-nav a{text-decoration:none}" : "");
+  const siteCss = siteBrand?generateFoundForwardV5Css():generateFoundForwardCss();
   const styleTag = data.standaloneCss || siteBrand
     ? `<style>\n${siteCss}\n</style>`
     : `<link rel="stylesheet" href="blog.css">`;
@@ -1226,18 +1266,18 @@ ${schemaMarkup}
   </script>
 
   <!-- Typography & Stylesheet -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
+  ${siteBrand?'':`<link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">`}
   ${styleTag}
 </head>
 <body id="article-top">
-  ${siteBrand?'<header class="journal-header"><a class="brand" href="../index.html">Found &amp; Forward</a><nav class="journal-nav" aria-label="Primary"><a href="../index.html">Home</a><a href="index.html">Journal</a></nav></header>':''}
+  ${nav?`<header class="journal-header"><div class="journal-header-inner"><a class="brand" href="${escapeHtml(nav.home)}"><span class="brand-mark" aria-hidden="true">F<span>+</span></span><span>${siteLabel}</span></a><nav class="journal-nav" aria-label="Primary">${siteLink(nav.collection,'Collection')}${siteLink(nav.journal,'Journal')}${siteLink(nav.categories,'Categories')}</nav></div></header>`:''}
   <main class="journal-main">
     <article class="article" data-brief-layout="${layout.preset}">
 
       <header class="article-header">
-        ${siteBrand?'<nav aria-label="Breadcrumb" class="journal-nav"><a href="../index.html">Home</a><span aria-hidden="true">›</span><a href="index.html">Journal</a><span aria-hidden="true">›</span><span aria-current="page">'+escapeHtml(data.title)+'</span></nav>':''}
+        ${nav?`<nav aria-label="Breadcrumb" class="journal-nav">${siteLink(nav.home,'Home')}<span aria-hidden="true">›</span>${siteLink(nav.journal,'Journal')}<span aria-hidden="true">›</span><span aria-current="page">${escapeHtml(data.title)}</span></nav>`:''}
         <p class="eyebrow">${escapeHtml(data.category)} · ${escapeHtml(data.readTime)}</p>
         <h1>${escapeHtml(data.title)}</h1>
         <p class="article-meta">${escapeHtml(data.description)}</p>
@@ -1261,6 +1301,7 @@ ${sectionsHtml}
       </aside>` : ''}
     </article>
   </main>
+  ${nav?`<footer class="journal-footer"><span>${siteLabel}</span><nav aria-label="Footer">${siteLink(nav.about,'About')}${siteLink(nav.disclosure,'Affiliate disclosure')}${siteLink(nav.privacy,'Privacy')}${siteLink(nav.journal,'Journal')}</nav></footer>`:''}
 
   ${(() => {
     const topProduct = data.sections.find(s => s.type === 'product_pick' && safePublicationLink(s.productUrl));

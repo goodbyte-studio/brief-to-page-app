@@ -256,6 +256,7 @@ export type PreviewMode = 'desktop' | 'mobile' | 'card' | 'serp' | 'audit' | 'co
 
 export interface ArticleTheme {
   id: string;
+  layoutVariant?: 'found-forward-v5';
   siteName?: string;
   siteBaseUrl?: string;
   siteArticleDirectory?: string;
