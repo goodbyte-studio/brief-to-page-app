@@ -13,7 +13,7 @@ test('actual input-first workspace creates a complete editable local draft and d
  const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});page.setDefaultTimeout(12000);const calls:string[]=[];const errors:string[]=[];
  await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin!==base)return route.abort();if(/^\/api\/(?:ai|auto-blog|media)\//.test(url.pathname)&&route.request().method()!=='GET'){calls.push(url.pathname);return route.abort();}return route.continue();});
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base);
+ await page.goto(base);await page.getByRole('button',{name:'Advanced publishing workspace',exact:true}).click();
  const studio=page.getByRole('region',{name:'Publishing Studio'});
  await studio.waitFor();
  await studio.getByLabel('Finished article',{exact:true}).fill('# A practical workshop guide\n\nThis article contains a clear and complete practical opening sentence.\n\n## First task\nUse the provided instructions — work slowly.\n\n## Second task\nFollow the source and check the result.');
@@ -74,7 +74,7 @@ test('actual input-first workspace creates a complete editable local draft and d
  await page.getByRole('button',{name:'SEO review',exact:true}).click();
  await page.getByRole('button',{name:'Schema JSON-LD',exact:true}).click();
  await page.getByText(/Active types:.*BreadcrumbList/).waitFor();
- await page.reload();await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Editor',exact:true}).click();
+ await page.reload();await page.getByRole('button',{name:'Advanced publishing workspace',exact:true}).click();await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Editor',exact:true}).click();
  await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
  assert.equal(await page.getByLabel('Article title',{exact:true}).inputValue(),'A practical workshop guide');
  }finally{await browser.close();server.close();}
