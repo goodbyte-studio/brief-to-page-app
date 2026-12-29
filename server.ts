@@ -34,7 +34,7 @@ import {
   sanitizeThemeCss,
   sanitizeThemeHtml,
 } from './src/utils/themeEngine';
-import {validQuickSources,validateQuickMeta} from './src/utils/quickPage';
+import {validQuickSources,validateQuickMeta,quickResearchQueries} from './src/utils/quickPage';
 import { fetchPublicWebPage, surfWebForTopic, surfWebMultiQuery, createDiscoverySession, type MultiQuerySurfReport } from './src/server/webSurfer';
 import {
   cleanLlmJsonText,
@@ -3011,7 +3011,7 @@ app.post('/api/web/read-page', async (req, res) => {
 app.post('/api/quick-page/research',async(req,res)=>{
  const query=typeof req.body?.query==='string'?req.body.query.trim():'';
  if(req.body?.consent!==true||query.length<2||query.length>140)return res.status(400).json({error:'Choose a short non-private search topic and enable public research.'});
- try{const report=await surfWebMultiQuery([query],{topic:query,maxPages:4,publicOnly:true,skipOpenFallback:false});return res.json({sources:validQuickSources(report.pages)});}catch{return res.status(502).json({error:'Public source search unavailable.'})}
+ try{const report=await surfWebMultiQuery(quickResearchQueries(query),{topic:query,maxPages:6,publicOnly:true,skipOpenFallback:false});return res.json({sources:validQuickSources(report.pages)});}catch{return res.status(502).json({error:'Public source search unavailable.'})}
 });
 app.post('/api/quick-page/metadata',async(req,res)=>{
  const passage=typeof req.body?.passage==='string'?req.body.passage.trim():'';

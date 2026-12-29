@@ -51,10 +51,11 @@ export function validateQuickMeta(value:unknown):QuickMeta|null{
 export function composeQuickPage(text:string,meta:QuickMeta,id:string,now:string):ArticleData{
  return composeSuppliedArticle({...EMPTY_PUBLISHING_INPUT,article:text,title:meta.title,description:meta.description,slug:slugify(meta.title)||'article-'+id.slice(-8),primaryKeyword:meta.primaryKeyword,secondaryKeywords:meta.secondaryKeywords.join(', '),category:'Article',author:''},id,now);
 }
+export function quickResearchQueries(topic:string):string[]{const q=topic.trim().slice(0,140);return [q+' official guide specifications',q].filter(Boolean)}
 export function validQuickSources(pages:unknown):QuickSource[]{
  if(!Array.isArray(pages))return [];const seen=new Set<string>();const result:QuickSource[]=[];
  for(const p of pages){const uri=safePublicationLink(p?.url);if(!p?.fetchedOk||!uri?.startsWith('https:')||typeof p?.content!=='string'||p.content.trim().length<120||typeof p.title!=='string'||!p.title.trim()||seen.has(uri))continue;seen.add(uri);const role=evidenceQuality(uri).role;if(role==='merchant'||role==='community')continue;result.push({title:p.title.trim().slice(0,180),uri,excerpt:p.content.replace(/\s+/g,' ').trim().slice(0,450),role});}
- const score=(r:QuickSource)=>r.role==='institutional'?4:r.role==='manufacturer'?3:r.role==='publisher-unclassified'?2:r.role==='reference'?1:0;return result.sort((a,b)=>score(b)-score(a)).slice(0,6);
+ const score=(r:QuickSource)=>r.role==='institutional'?4:r.role==='manufacturer'?3:r.role==='publisher-unclassified'?2:r.role==='reference'?1:0;const sorted=result.sort((a,b)=>score(b)-score(a));const hosts=new Set<string>();const diverse:QuickSource[]=[],extra:QuickSource[]=[];for(const item of sorted){const host=new URL(item.uri).hostname.replace(/^www\./,'');if(hosts.has(host))extra.push(item);else {hosts.add(host);diverse.push(item)}}return [...diverse,...extra].slice(0,6);
 }
 export function hasLiteralMarkers(article:ArticleData){return [article.title,...article.sections.flatMap(s=>[s.heading||'',s.body||''])].some(s=>/\[[ \t]*\d+(?:[ \t]*,[ \t]*\d+)*[ \t]*\](?!\(|\[)/.test(s));}
 export function attachQuickSources(article:ArticleData,sources:QuickSource[]):ArticleData{
