@@ -358,3 +358,27 @@ export function restoreDraftBackup(text: string, customStorage?: StorageLike): {
   if (!writeDrafts(drafts, storage)) return { drafts: existing, imported: 0, skipped, conflicts: 0, saved: false };
   return { drafts, imported, skipped, conflicts, saved: true };
 }
+
+/** All-or-nothing batch addition: no existing id or slug is replaced.
+ * Preserve the active editor's unsaved content in the same storage write.
+ */
+export function appendBatchDrafts(articles:ArticleData[], current:ArticleData, customStorage?:StorageLike):SavedDraftEntry[] {
+ const storage=resolveStorage(customStorage);
+ if(!storage)throw Error('Browser storage unavailable.');
+ const raw=storage.getItem(SAVED_DRAFTS_STORAGE_KEY);
+ const prior=raw===null?[]:JSON.parse(raw);
+ if(!Array.isArray(prior)||!prior.every(isStoredEntry))throw Error('Existing draft library is unreadable. Back up your drafts first.');
+ if(!articles.length)throw Error('Select reviewed articles.');
+ const existing=[makeDraftEntry(current),...prior.filter((d:SavedDraftEntry)=>d.id!==current.id)];
+ const ids=new Set(existing.map(d=>d.id));
+ const slugs=new Set(existing.map(d=>slugify(d.article.slug||d.article.title)));
+ const additions:SavedDraftEntry[]=[];
+ for(const a of articles){
+  const slug=slugify(a.slug||a.title);
+  if(!slug||ids.has(a.id)||slugs.has(slug))throw Error('A saved page already uses slug "'+slug+'". Nothing was saved; use a unique slug.');
+  ids.add(a.id);slugs.add(slug);additions.push(makeDraftEntry(a));
+ }
+ const next=[...additions,...existing];
+ if(storage.getItem(SAVED_DRAFTS_STORAGE_KEY)!==raw||!writeDrafts(next,storage))throw Error('Could not save the batch. Existing drafts were not replaced.');
+ return next;
+}
