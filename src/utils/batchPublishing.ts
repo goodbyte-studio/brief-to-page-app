@@ -11,6 +11,23 @@ type Column=typeof columns[number];
 export const BATCH_TEMPLATE=columns.join(',')+'\r\n';
 export type BatchRow={key:string;line:number;title:string;article?:ArticleData;error?:string;reviewed:boolean};
 
+/** Header-only, macro-free OOXML template. Fixed ASCII headers are literal text cells. */
+export async function createBatchXlsxTemplate():Promise<Blob>{
+ const z=new JSZip();
+ const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+ const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ const pkg='http://schemas.openxmlformats.org/package/2006/relationships';
+ const declaration='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+ const put=(name:string,xml:string)=>z.file(name,declaration+xml,{createFolders:false});
+ put('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+ put('_rels/.rels','<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+ put('xl/workbook.xml','<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets><sheet name="Articles" sheetId="1" r:id="rId1"/></sheets></workbook>');
+ put('xl/_rels/workbook.xml.rels','<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+ const headers=columns.map((header,i)=>'<c r="'+String.fromCharCode(65+i)+'1" t="inlineStr"><is><t>'+header+'</t></is></c>').join('');
+ put('xl/worksheets/sheet1.xml','<worksheet xmlns="'+ns+'"><sheetData><row r="1">'+headers+'</row></sheetData></worksheet>');
+ return z.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
 /** Strict quoted CSV, no spreadsheet formula evaluation or remote fetch. */
 export function parseBatchCsv(text:string):string[][]{
  if(text.length>MAX_BATCH_BYTES||text.includes('\0'))throw Error('CSV is too large or contains invalid text.');
@@ -33,7 +50,7 @@ export function parseBatchCsv(text:string):string[][]{
 
 export function composeBatch(text:string,theme:ArticleTheme,id:()=>string,now:string):BatchRow[]{
  const rows=parseBatchCsv(text);
- if(rows.length<2)throw Error('Add one or more article rows to the CSV template.');
+ if(rows.length<2)throw Error('Add one or more article rows to the spreadsheet template.');
  const headers=rows[0].map(x=>x.trim());
  if(new Set(headers).size!==headers.length||headers.some(h=>!columns.includes(h as Column))||!headers.includes('title')||!headers.includes('article'))throw Error('Use unique template headers, including title and article.');
  const result=rows.slice(1).map((row,i):BatchRow=>{
