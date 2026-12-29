@@ -8,6 +8,7 @@ import { Header, MainWorkspaceTab } from './components/Header';
 import { AutoBlogStudio } from './components/AutoBlogStudio';
 import {readCheckpoint} from './utils/researchCheckpoint';
 import { PublishingStudio, SuppliedNotesPanel } from './components/PublishingStudio';
+import { BatchPublishing } from './components/BatchPublishing';
 import {
   type HubSubTab,
   type PinnedWebPage,
@@ -29,6 +30,7 @@ import {
   loadSavedDrafts,
   setActiveDraftId,
   upsertSavedDraft,
+  appendBatchDrafts,
 } from './utils/draftsStorage';
 import {
   BUILTIN_THEMES,
@@ -109,6 +111,7 @@ export default function App() {
   const [currentArticle, setCurrentArticle] = useState<ArticleData>(() => {const draft=loadActiveDraft();return {...draft,themeId:draft.themeId||legacyThemeId.current};});
   const mediaRequests=useRef(new Set<string>());
   const [candidatePlans,setCandidatePlans]=useState<Record<string,{status:'searching'|'ready'|'unavailable';plan?:ArticleMediaPlan}>>({});
+  const [batchMode,setBatchMode]=useState(false);
   const currentArticleRef = useRef<ArticleData>(currentArticle);
   currentArticleRef.current = currentArticle;
   const [savedDrafts, setSavedDrafts] = useState<SavedDraftEntry[]>(() => loadSavedDrafts());
@@ -964,6 +967,10 @@ export default function App() {
             {activeTab==='studio'?<button className="compose-secondary" onClick={()=>{setGuideStage('media');setEditorLayout('write');setActiveTab('editor')}}>Continue to links &amp; media</button>:guideStage==='media'||guideStage==='export'?<><button className="compose-secondary" onClick={()=>setIsAffiliateModalOpen(true)}>Review affiliate links</button><button className="compose-secondary" onClick={()=>{setGuideStage('export');setIsExportModalOpen(true)}}>Review export</button></>:<button className="compose-secondary" onClick={()=>{setGuideStage('seo');setStudioSubTab('seo');setActiveTab('studio')}}>Continue to SEO &amp; GEO</button>}
           </div></section>}
         <div hidden={activeTab !== 'publish'}>
+          <div hidden={!batchMode}><BatchPublishing theme={activeTheme} onBack={()=>setBatchMode(false)} onSave={articles=>{
+            if(pendingBackgroundDrafts.current.length)throw Error('Back up and save pending drafts before adding a batch.');
+            setSavedDrafts(appendBatchDrafts(articles,currentArticleRef.current));setSaveFailed(false);
+          }}/></div><div hidden={batchMode}><div className="mx-4 sm:mx-6 mt-4"><button type="button" className="compose-secondary" onClick={()=>setBatchMode(true)}>Batch spreadsheet import</button></div>
           <PublishingStudio onWrite={()=>setActiveTab('auto')} onCreate={supplied=>{
             const article=applySiteProfile(supplied,activeTheme);
             // Explicit article metadata takes precedence over a theme default.
@@ -973,7 +980,7 @@ export default function App() {
             setUndoStack([]);setCurrentArticle(article);setGuideStage('edit');setActiveTab('editor');
             showToast('Page draft prepared. Review the article and export when ready.');
             return true;
-          }}/>
+          }}/></div>
         </div>
         <div hidden={activeTab !== 'auto'}>
           <AutoBlogStudio
