@@ -1,6 +1,7 @@
 import React,{useMemo,useState} from 'react';
 import { FileText, ImagePlus, Link2, ArrowRight, Check, X, Upload, Lock, ListChecks } from 'lucide-react';
 import type {ArticleData} from '../types';
+import {safePublicationLink} from '../utils/seoSuite';
 import {preparePublishingReview} from '../utils/publishingReview';
 import {composeSuppliedArticle, EMPTY_PUBLISHING_INPUT, MAX_ARTICLE_CHARS, MAX_NOTES_CHARS, MAX_IMAGE_ENCODED_BYTES, parsePublishingReferences, type PublicationImageInput, type PublishingInput} from '../utils/publishingInput';
 
@@ -124,7 +125,7 @@ export const SuppliedNotesPanel:React.FC<{article:ArticleData;onChange:(fields:P
    // Source indexes are positional. Do not silently reassign an existing
    // citation to a different source after the author edits this list.
    const old=article.sources||[];
-   const sections=article.sections.map(section=>({...section,sourceIds:section.sourceIds?.flatMap(id=>{const uri=old[id-1]?.uri;const next=sources.findIndex(s=>s.uri===uri);return next<0?[]:[next+1]})}));
+   const sections=article.sections.map(section=>({...section,sourceIds:section.sourceIds?.flatMap(id=>{const uri=safePublicationLink(old[id-1]?.uri);const next=uri?sources.findIndex(s=>safePublicationLink(s.uri)===uri):-1;return next<0?[]:[next+1]})}));
    onChange({sources,sections,researchReview:{warning:'References are supplied by the author and have not been fetched or verified.',references:sources.map(s=>({url:s.uri,status:'Author supplied — unverified'}))}});
    setError('');
  }catch(e){setError(e instanceof Error?e.message:'Invalid references.');}};

@@ -23,12 +23,14 @@ import {
   LayoutList,
   Edit3,
 } from 'lucide-react';
-import { Section, SectionType, FaqItem, ComparisonRow } from '../types';
+import { Section, SectionType, FaqItem, ComparisonRow, ArticleData } from '../types';
+import { safePublicationLink } from '../utils/seoSuite';
 import { handleImageFallbackError } from '../utils/imageDatabase';
 import { SpecComparisonTable } from './SpecComparisonTable';
 
 interface SectionEditorProps {
   sections: Section[];
+  sources?: ArticleData['sources'];
   onChange: (sections: Section[]) => void;
   onAiPolishSection: (section: Section, index: number) => void;
   onOpenMediaForSection?: (
@@ -47,12 +49,14 @@ const LABEL_CLASS = 'block text-[11px] font-medium text-[#5f6368] mb-1';
 
 export const SectionEditor: React.FC<SectionEditorProps> = ({
   sections,
+  sources = [],
   onChange,
   onAiPolishSection,
   onOpenMediaForSection,
   activeSectionId,
   onSelectSection,
 }) => {
+  const selectableSources = sources.map((source, index) => ({ ...source, id: index + 1, url: safePublicationLink(source.uri) })).filter(source => source.url);
   const [collapsed, setCollapsed] = useState<{ [id: string]: boolean }>({});
   const [isOutlineMode, setIsOutlineMode] = useState(false);
   const [deletingSectionId, setDeletingSectionId] = useState<string | null>(null);
@@ -493,6 +497,31 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({
                 {/* Block Content */}
                 {!isCollapsed && (
                   <div className="p-4 space-y-3.5">
+                    <details className="rounded-lg border border-[#e5e7eb] p-3">
+                      <summary className="cursor-pointer min-h-11 flex items-center gap-2 text-xs font-semibold text-[#202124] focus-visible:outline focus-visible:outline-[#1a73e8]">
+                        Section sources ({selectableSources.filter(source => sec.sourceIds?.includes(source.id)).length})
+                      </summary>
+                      <p className="text-xs text-[#5f6368] mb-2">Choose only references that support this block. These links are not automatically verified.</p>
+                      {selectableSources.length === 0 ? (
+                        <p className="text-xs text-[#5f6368]">No usable article references. For a supplied draft, add links in Private research notes &amp; references above.</p>
+                      ) : (
+                        <fieldset className="min-w-0 space-y-1">
+                          <legend className="sr-only">References for {sec.heading || sec.productName || sec.calloutTitle || 'block ' + (idx + 1)}</legend>
+                          {selectableSources.map(source => (
+                            <label key={source.id} className="flex min-h-11 items-center gap-3 rounded-md p-2 text-xs text-[#202124] hover:bg-[#f8fafc]">
+                              <input type="checkbox" className="shrink-0 size-4 accent-[#1a73e8]" checked={Boolean(sec.sourceIds?.includes(source.id))}
+                                onChange={event => {
+                                  const selected = new Set(sec.sourceIds || []);
+                                  if (event.target.checked) selected.add(source.id);
+                                  else selected.delete(source.id);
+                                  handleUpdate(idx, { sourceIds: selectableSources.filter(item => selected.has(item.id)).map(item => item.id) });
+                                }} />
+                              <span className="min-w-0 break-all">[{source.id}] {source.title || source.url}<span className="block text-[11px] text-[#5f6368]">{source.url}</span></span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      )}
+                    </details>
                     {/* 1. Heading & Text */}
                     {sec.type === 'heading_text' && (
                       <>

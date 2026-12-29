@@ -1,5 +1,6 @@
 import { SEARCH_INTENTS, ArticleData, Section, SectionType, FaqItem, ComparisonRow, TutorialStep } from '../types';
 import { slugify } from './markdown';
+import { safePublicationLink } from './seoSuite';
 
 /**
  * Intelligent HTML Importer for Editorial
@@ -465,13 +466,21 @@ export function importHtmlToArticle(htmlContent: string, fileName: string = 'imp
   // -----------------------------------------------------------------
   // 3. CONSTRUCT REHYDRATED ARTICLE DATA
   // -----------------------------------------------------------------
-  const sources = Array.from(doc.querySelectorAll('.article-sources li a')).map(el => ({
-    title: el.textContent?.trim() || '', uri: el.getAttribute('href') || '',
-  })).filter(s => /^https?:\/\//i.test(s.uri));
+  const sources: NonNullable<ArticleData['sources']> = [];
+  const sourceIndex = new Map<number, number>();
+  // Keep the exported reference identity, including gaps from filtered unsafe links.
+  Array.from(doc.querySelectorAll('.article-sources li')).forEach(li => {
+    const el = li.querySelector('a');
+    const uri = safePublicationLink(el?.getAttribute('href') || '');
+    if (!el || !uri) return;
+    sources.push({ title: el.textContent?.trim() || uri, uri });
+    const original = /^source-(\d+)$/.exec(li.id);
+    if (original && !sourceIndex.has(Number(original[1]))) sourceIndex.set(Number(original[1]), sources.length);
+  });
   nativeBlocks.forEach((block, i) => {
     const ids = block.nextElementSibling?.getAttribute('data-source-ids')?.split(',').map(Number)
-      .filter(id => Number.isInteger(id) && id > 0 && id <= sources.length);
-    if (ids?.length && sections[i]) sections[i].sourceIds = ids;
+      .flatMap(id => sourceIndex.has(id) ? [sourceIndex.get(id)!] : []);
+    if (ids?.length && sections[i]) sections[i].sourceIds = [...new Set(ids)];
   });
   const intent = doc.querySelector('meta[name="ff-intent"]')?.getAttribute('content');
   const article: ArticleData = {

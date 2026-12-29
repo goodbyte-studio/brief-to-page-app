@@ -1313,6 +1313,7 @@ export default function App() {
                   />
                   <SectionEditor
                     sections={currentArticle.sections}
+                    sources={currentArticle.sources}
                     onChange={handleUpdateSections}
                     onAiPolishSection={handleAiPolishSection}
                     onOpenMediaForSection={handleOpenMediaForSection}
@@ -1349,6 +1350,7 @@ export default function App() {
                 />
                 <SectionEditor
                   sections={currentArticle.sections}
+                    sources={currentArticle.sources}
                   onChange={handleUpdateSections}
                   onAiPolishSection={handleAiPolishSection}
                   onOpenMediaForSection={handleOpenMediaForSection}
