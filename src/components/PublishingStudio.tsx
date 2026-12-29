@@ -2,6 +2,7 @@ import React,{useMemo,useState} from 'react';
 import { FileText, ImagePlus, Link2, ArrowRight, Check, X, Upload, Lock, ListChecks } from 'lucide-react';
 import type {ArticleData} from '../types';
 import {safePublicationLink} from '../utils/seoSuite';
+import {affectedLiteralCitationNumbers} from '../utils/literalCitations';
 import {preparePublishingReview} from '../utils/publishingReview';
 import {composeSuppliedArticle, EMPTY_PUBLISHING_INPUT, MAX_ARTICLE_CHARS, MAX_NOTES_CHARS, MAX_IMAGE_ENCODED_BYTES, parsePublishingReferences, type PublicationImageInput, type PublishingInput} from '../utils/publishingInput';
 
@@ -121,17 +122,23 @@ export const PublishingStudio:React.FC<Props>=({onCreate,onWrite})=>{
 export const SuppliedNotesPanel:React.FC<{article:ArticleData;onChange:(fields:Partial<ArticleData>)=>void}>=({article,onChange})=>{
  const [refs,setRefs]=useState((article.sources||[]).map(s=>s.title===s.uri?s.uri:s.title+' | '+s.uri).join('\n'));
  const [error,setError]=useState('');
- const apply=()=>{try{const sources=parsePublishingReferences(refs);
+ const [warning,setWarning]=useState<{token:string;markers:number[]}|null>(null);
+ const apply=(reviewed=false)=>{try{const sources=parsePublishingReferences(refs);
+   const markers=affectedLiteralCitationNumbers(article,sources);
+   const token=JSON.stringify([article.id,article.updatedAt,refs,article.sources||[],markers]);
+   if(markers.length&&(!reviewed||warning?.token!==token)){setError('');setWarning({token,markers});return;}
    // Source indexes are positional. Do not silently reassign an existing
    // citation to a different source after the author edits this list.
    const old=article.sources||[];
    const sections=article.sections.map(section=>({...section,sourceIds:section.sourceIds?.flatMap(id=>{const uri=safePublicationLink(old[id-1]?.uri);const next=uri?sources.findIndex(s=>safePublicationLink(s.uri)===uri):-1;return next<0?[]:[next+1]})}));
    onChange({sources,sections,researchReview:{warning:'References are supplied by the author and have not been fetched or verified.',references:sources.map(s=>({url:s.uri,status:'Author supplied — unverified'}))}});
-   setError('');
- }catch(e){setError(e instanceof Error?e.message:'Invalid references.');}};
+   setError('');setWarning(null);
+ }catch(e){setWarning(null);setError(e instanceof Error?e.message:'Invalid references.');}};
  return <details className="bg-white border border-[#d5ddd5] rounded-lg p-4"><summary className="font-semibold cursor-pointer">Private research notes &amp; references</summary>
  <label className="publishing-field mt-3"><span>Notes remain in the local draft; not included in HTML export.</span><textarea aria-label="Private research notes" rows={4} maxLength={MAX_NOTES_CHARS} value={article.publicationNotes||''} onChange={e=>onChange({publicationNotes:e.target.value})}/></label>
- <label className="publishing-field"><span>Article reference links</span><textarea rows={4} aria-label="Edit article references" value={refs} onChange={e=>setRefs(e.target.value)} placeholder="Title | https://publisher.org/source"/></label>
- {error&&<p role="alert" className="publishing-error">{error}</p>}<button type="button" className="compose-secondary" onClick={apply}>Save reference list</button>
+ <label className="publishing-field"><span>Article reference links</span><textarea rows={4} aria-label="Edit article references" value={refs} onChange={e=>{setRefs(e.target.value);setWarning(null);setError('')}} placeholder="Title | https://publisher.org/source"/></label>
+ {error&&<p role="alert" className="publishing-error">{error}</p>}
+ {warning&&<div role="alert" className="publishing-error"><p>Possible inline citation numbers {warning.markers.map(n=>'['+n+']').join(', ')} would refer to different or removed references. Your written text will not be changed. Keep the original order or review these numbers before continuing.</p><button type="button" className="compose-secondary" onClick={()=>setWarning(null)}>Cancel review</button> <button type="button" className="compose-secondary" onClick={()=>apply(true)}>Save anyway after reviewing inline markers</button></div>}
+ <button type="button" className="compose-secondary" onClick={()=>apply()}>Save reference list</button>
  </details>;
 };
