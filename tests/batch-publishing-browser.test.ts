@@ -11,7 +11,7 @@ test('batch publishing: real mobile review, queue reorder, atomic save, ZIP; sin
  try{
  const page=await browser.newPage({viewport:{width:390,height:850},acceptDownloads:true});const errors:string[]=[],external:string[]=[];
  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==base){external.push(u.href);return r.abort();}return r.continue();});
- await page.goto(base);const single=page.getByRole('region',{name:'Publishing Studio'});await single.getByLabel('Finished article',{exact:true}).fill('Unsubmitted single article');
+ await page.goto(base);await page.getByRole('button',{name:'Advanced publishing workspace',exact:true}).click();const single=page.getByRole('region',{name:'Publishing Studio'});await single.getByLabel('Finished article',{exact:true}).fill('Unsubmitted single article');
  await page.getByRole('button',{name:'Batch spreadsheet import'}).click();const batch=page.getByRole('region',{name:'Batch publishing'});
  const templateEvent=page.waitForEvent('download');await batch.getByRole('button',{name:'Download CSV template'}).click();const template=await templateEvent;assert.match(await readFile((await template.path())!,'utf8'),/^title,article,slug,/);
  await batch.getByLabel('Import article CSV or XLSX').setInputFiles({name:'test.csv',mimeType:'text/csv',buffer:Buffer.from('title,article,slug,researchNotes\nFirst,"First article content.",first,PRIVATE NOTE\nSecond,"Second article content.",second,\nInvalid,,invalid,')});

@@ -85,7 +85,7 @@ try {
       if (url.pathname.startsWith('/api/') && route.request().method()!=='GET') return route.abort();
       return route.continue();
     });
-    await page.goto(base);
+    await page.goto(base);await page.getByRole('button',{name:'Advanced publishing workspace',exact:true}).click();
     await page.getByRole('region',{name:'Publishing Studio'}).waitFor();
     await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Write',exact:true}).click();
     await page.getByText('Nothing drafted yet.').waitFor();
@@ -157,7 +157,7 @@ try {
     const articlePreview=page.frameLocator('iframe[title="Article Preview Desktop"]');
     await articlePreview.getByText('PENDING VISUAL & RIGHTS REVIEW',{exact:false}).first().waitFor();
     if(process.env.BRIEF_CAPTURE_DIR)await page.locator('details').filter({hasText:'Auto-preview images ·'}).first().screenshot({path:process.env.BRIEF_CAPTURE_DIR+'/brief-pending-media-fixture.png'});
-    await page.reload();await click('Editor');
+    await page.reload();if(await page.getByRole('button',{name:'Advanced publishing workspace',exact:true}).isVisible())await click('Advanced publishing workspace');await click('Editor');
     await page.getByText('Auto-preview images · 1 pending visual and rights review',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Approve preview image',exact:true}).isEnabled(),false);
     await page.getByLabel('I checked the exact auto-preview image, subject and permitted usage.').check();
@@ -166,7 +166,7 @@ try {
     assert.equal((await pendingSaved()).pendingArticleMedia.items.length,0);
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('brief_to_page_research_checkpoint_v1')),null);
     await page.reload();
-    await click('Editor');
+    if(await page.getByRole('button',{name:'Advanced publishing workspace',exact:true}).isVisible())await click('Advanced publishing workspace');await click('Editor');
     await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
     assert.ok(await page.locator('input,textarea').evaluateAll(fields=>fields.some(el=>(el as HTMLInputElement).value==='Browser test article')));
     await click('Write');
@@ -196,7 +196,7 @@ try {
     finishWriting();
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('found_forward_saved_drafts_v1')||'[]').some((entry:any)=>entry.article?.id==='background-test'&&entry.article?.title==='Background article'));
     await page.reload();
-    await click('Editor');
+    if(await page.getByRole('button',{name:'Advanced publishing workspace',exact:true}).isVisible())await click('Advanced publishing workspace');await click('Editor');
     await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
     assert.equal(await titleField.inputValue(),'Editing during generation');
     assert.ok(await page.evaluate(() => localStorage.getItem('found_forward_saved_drafts_v1')?.includes('Background article')));

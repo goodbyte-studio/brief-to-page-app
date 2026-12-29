@@ -1,3 +1,4 @@
+import {QuickPage} from './components/QuickPage';
 import {createManualMediaCredit} from './utils/mediaRights';
 import {stagePendingArticleMedia,approvePendingMedia,rejectPendingMedia,sourcePreviewAllowed} from './utils/pendingArticleMedia';
 import {resolveArticleAds} from './utils/adLayout';
@@ -119,7 +120,8 @@ export default function App() {
   const [lastSavedTime, setLastSavedTime] = useState<string>('');
   const [saveFailed, setSaveFailed] = useState(false);
   const pendingBackgroundDrafts = useRef<SavedDraftEntry[]>([]);
-  const [activeTab, setActiveTab] = useState<MainWorkspaceTab>(()=>readCheckpoint()?'auto':'publish');
+  const quickSavedVersions=useRef(new Map<string,string>());
+  const [activeTab, setActiveTab] = useState<MainWorkspaceTab>(()=>readCheckpoint()?'auto':'quick');
   const activeTabRef=useRef(activeTab); activeTabRef.current=activeTab;
   const [guideStage,setGuideStage]=useState<'edit'|'seo'|'media'|'export'>('edit');
   const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('seo');
@@ -954,8 +956,8 @@ export default function App() {
       />
 
       <main id="studio-workspace" className="studio-main flex-1 w-full" tabIndex={-1}>
-        <div className="workbench-context" aria-label="Current workspace">
-          <div><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeTab==='publish'?'Publishing Studio':activeTab==='auto'?'Write':activeTab==='editor'?'Editor':activeTab==='studio'?(studioSubTab==='seo'?'SEO & GEO':'Themes'):hubSubTab==='browser'?'Web sources':hubSubTab==='stores'?'Store products':hubSubTab==='skills'?'Writing skills':'AI & Research'}</strong></div>
+        <div className="workbench-context" aria-label="Current workspace" hidden={activeTab==='quick'}>
+          <div><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeTab==='quick'?'Create page':activeTab==='publish'?'Publishing Studio':activeTab==='auto'?'Write':activeTab==='editor'?'Editor':activeTab==='studio'?(studioSubTab==='seo'?'SEO & GEO':'Themes'):hubSubTab==='browser'?'Web sources':hubSubTab==='stores'?'Store products':hubSubTab==='skills'?'Writing skills':'AI & Research'}</strong></div>
           <div className="workbench-context-status">{currentArticle.sections.length? <span title={currentArticle.title}>{currentArticle.title||'Untitled draft'}</span>:<span>No article open</span>}<span className="workbench-context-badge">{savedDrafts.length} saved</span></div>
         </div>
         {saveFailed && <div role="alert" className="bg-amber-50 px-4 py-3 text-sm text-amber-900 text-center">
@@ -966,6 +968,13 @@ export default function App() {
           <div className="ml-auto flex flex-wrap gap-2">
             {activeTab==='studio'?<button className="compose-secondary" onClick={()=>{setGuideStage('media');setEditorLayout('write');setActiveTab('editor')}}>Continue to links &amp; media</button>:guideStage==='media'||guideStage==='export'?<><button className="compose-secondary" onClick={()=>setIsAffiliateModalOpen(true)}>Review affiliate links</button><button className="compose-secondary" onClick={()=>{setGuideStage('export');setIsExportModalOpen(true)}}>Review export</button></>:<button className="compose-secondary" onClick={()=>{setGuideStage('seo');setStudioSubTab('seo');setActiveTab('studio')}}>Continue to SEO &amp; GEO</button>}
           </div></section>}
+        <div hidden={activeTab!=='quick'}><QuickPage theme={activeTheme} themes={allThemes} aiConfig={aiConfig}
+          onSettings={()=>{setHubSubTab('engine');setActiveTab('ai')}}
+          onAdvanced={()=>{setBatchMode(false);setActiveTab('publish')}}
+          onBatch={()=>{setBatchMode(true);setActiveTab('publish')}}
+          onDrafts={()=>setIsDraftsModalOpen(true)}
+          onSave={(article,openEditor=false)=>{const old=loadSavedDrafts().find(d=>d.id===article.id);const expected=quickSavedVersions.current.get(article.id);if(old&&(!expected||JSON.stringify(old.article)!==expected)){showToast('This draft changed in another workspace. Open the saved draft instead of overwriting it.');return false;}if(!saveDraft(currentArticleRef.current)||!saveDraft(article))return false;const persisted=loadSavedDrafts().find(d=>d.id===article.id);if(!persisted)return false;quickSavedVersions.current.set(article.id,JSON.stringify(persisted.article));setUndoStack([]);setCurrentArticle(article);setGuideStage('edit');if(openEditor)setActiveTab('editor');showToast('Page draft saved locally.');return true;}}/>
+        </div>
         <div hidden={activeTab !== 'publish'}>
           <div hidden={!batchMode}><BatchPublishing theme={activeTheme} onBack={()=>setBatchMode(false)} onSave={articles=>{
             if(pendingBackgroundDrafts.current.length)throw Error('Back up and save pending drafts before adding a batch.');
