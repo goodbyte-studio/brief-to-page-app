@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
 import {chromium} from 'playwright-core';
 import JSZip from 'jszip';
 import {build} from 'vite';
@@ -21,17 +23,34 @@ async function workbook(mode='valid'){
  if(mode==='oversized')z.file('xl/styles.xml','a'.repeat(8_000_001),{createFolders:false});
  return z.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
-test('real XLSX: bounded workbook, preview queue, rejection and CSV fallback',{skip:!process.env.BROWSER_EXECUTABLE},async()=>{
+test('real XLSX: bounded workbook, preview queue, rejection and CSV fallback',{skip:!process.env.BROWSER_EXECUTABLE},async(t)=>{
  // Bundle the exact parser separately to assert its CSV output before UI processing.
  const result=await build({configFile:false,logLevel:'silent',build:{lib:{entry:'src/utils/xlsxBatch.ts',formats:['es'],fileName:'xlsx-parser-regression'},write:false,minify:false}});
  const outputs=(Array.isArray(result)?result:[result]).flatMap(item=>'output' in item?item.output:[]);
  const chunks=outputs.filter(item=>item.type==='chunk');assert.equal(chunks.length,1);
  const server=express().get('/xlsx-parser-regression.mjs',(_req,res)=>res.type('application/javascript').send(chunks[0].code)).use('/api',(_req,res)=>res.status(503).json({error:'Offline fixture'})).use(express.static('dist')).listen(0,'127.0.0.1');await once(server,'listening');const addr=server.address();if(!addr||typeof addr==='string')throw Error('No port');const base='http://127.0.0.1:'+addr.port;
  const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,headless:true});
- try{const page=await browser.newPage({viewport:{width:390,height:850}});const external:string[]=[];await page.route('**/*',r=>{if(new URL(r.request().url()).origin!==base){external.push(r.request().url());return r.abort();}return r.continue();});
+ try{const page=await browser.newPage({viewport:{width:390,height:850},acceptDownloads:true});const external:string[]=[];await page.route('**/*',r=>{if(new URL(r.request().url()).origin!==base){external.push(r.request().url());return r.abort();}return r.continue();});
  await page.goto(base);await page.getByRole('button',{name:'Batch spreadsheet import'}).click();const batch=page.getByRole('region',{name:'Batch publishing'});
- const load=async(mode:string)=>batch.getByLabel('Import article CSV').setInputFiles({name:mode+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await workbook(mode)});
+ const load=async(mode:string)=>batch.getByLabel('Import article CSV or XLSX').setInputFiles({name:mode+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await workbook(mode)});
+ const event=page.waitForEvent('download');await batch.getByRole('button',{name:'Download XLSX template'}).click();const downloaded=await event;
+ assert.equal(downloaded.suggestedFilename(),'article-batch-template.xlsx');const templateBytes=await readFile((await downloaded.path())!);
+ const headers=['title','article','slug','description','author','category','primaryKeyword','secondaryKeywords','siteBase','references','researchNotes','affiliateDisclosure','imageDataUrl','imageAlt','imageCreator','imagePermission','imageSourceUrl','imageLicenseUrl','imageReviewed'];
+ const independent=spawnSync('python3',['-c','import openpyxl'],{encoding:'utf8'});
+ if(independent.status===0){
+  const checked=spawnSync('python3',['-c','import io,sys,openpyxl; w=openpyxl.load_workbook(io.BytesIO(sys.stdin.buffer.read()),read_only=True); assert w.sheetnames==["Articles"]; print("|".join(next(w.active.values)))'],{input:templateBytes,encoding:'utf8'});
+  assert.equal(checked.status,0,checked.stderr);assert.equal(checked.stdout.trim(),headers.join('|'));t.diagnostic('Independent openpyxl reader verified downloaded template.');
+ }else t.diagnostic('Independent openpyxl reader not installed; browser and ZIP checks still run.');
+ const upload=async(buffer:Buffer)=>batch.getByLabel('Import article CSV or XLSX').setInputFiles({name:'article-batch-template.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+ await upload(templateBytes);await batch.getByRole('alert').filter({hasText:'Add one or more article rows to the spreadsheet template.'}).waitFor();
+ const filled=await JSZip.loadAsync(templateBytes),worksheet=await filled.file('xl/worksheets/sheet1.xml')!.async('string');
+ const rows='<row r="2"><c r="A2" t="inlineStr"><is><t>Downloaded template example</t></is></c><c r="B2" t="inlineStr"><is><t>Example article content.</t></is></c><c r="L2" t="inlineStr"/></row>';
+ filled.file('xl/worksheets/sheet1.xml',worksheet.replace('</sheetData>',rows+'</sheetData>'),{createFolders:false});
+ const filledBytes=await filled.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
+ await upload(filledBytes);await batch.getByText(/Row 2: Downloaded template example/).waitFor();await batch.getByRole('button',{name:'Preview row 2'}).click();await batch.locator('iframe').waitFor();
  const parse=async(mode:string)=>page.evaluate(async(bytes)=>{const url='/xlsx-parser-regression.mjs';const {xlsxToBatchCsv}=await import(url);return xlsxToBatchCsv(Uint8Array.from(bytes).buffer);},[...await workbook(mode)]);
+ const parsedTemplate=await page.evaluate(async(bytes)=>{const url='/xlsx-parser-regression.mjs';const {xlsxToBatchCsv}=await import(url);return xlsxToBatchCsv(Uint8Array.from(bytes).buffer);},[...templateBytes]);
+ assert.equal(parsedTemplate,headers.map(h=>'"'+h+'"').join(','));
  assert.equal(await parse('valid'),'"title","article","slug","affiliateDisclosure"\r\n"First","First article content.","first",""\r\n"Second","Second article content.","second",""');
  for(const malformed of ['malformedText','malformedChild','malformedForeignFormula','malformedMultiple'])await assert.rejects(parse(malformed),/Invalid text cell/);
  await assert.rejects(parse('formula'),/Formulas/);
