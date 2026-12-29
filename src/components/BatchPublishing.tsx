@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import type {ArticleData,ArticleTheme} from '../types';
 import {BATCH_TEMPLATE,MAX_BATCH_BYTES,composeBatch,createBatchZip,type BatchRow} from '../utils/batchPublishing';
+import {xlsxToBatchCsv} from '../utils/xlsxBatch';
 import {generateArticleHtml} from '../utils/generators';
 import {triggerFileDownload} from '../utils/htmlImporter';
 
@@ -16,8 +17,8 @@ export function BatchPublishing({theme,onSave,onBack}:{theme:ArticleTheme;onSave
   if(!file)return;
   setBusy(true);setError('');setStatus('');
   try{
-   if(!/\.csv$/i.test(file.name)||file.size>MAX_BATCH_BYTES)throw Error('Choose a UTF-8 CSV file up to 2 MB. Export CSV from Excel or Google Sheets first.');
-   const text=await file.text();const next=composeBatch(text,theme,()=>crypto.randomUUID(),new Date().toISOString());
+   if(!/\.(csv|xlsx)$/i.test(file.name)||file.size>MAX_BATCH_BYTES)throw Error('Choose CSV UTF-8 or a single-sheet XLSX file up to 2 MB.');
+   const text=/\.xlsx$/i.test(file.name)?await xlsxToBatchCsv(await file.arrayBuffer()):await file.text();const next=composeBatch(text,theme,()=>crypto.randomUUID(),new Date().toISOString());
    setImportTheme(theme);replace(next);setPreview('');
   }catch(e){setError(e instanceof Error?e.message:'Could not import file.');}finally{setBusy(false);}
  };
@@ -29,12 +30,12 @@ export function BatchPublishing({theme,onSave,onBack}:{theme:ArticleTheme;onSave
   }catch(e){setError(e instanceof Error?e.message:'Operation failed.');}finally{setBusy(false);}
  };
  return <section className="publishing-workspace" aria-label="Batch publishing">
-  <div className="publishing-intro"><div><p className="publishing-kicker">BULK IMPORT</p><h1>Prepare pages in a batch.</h1><p>Bring a CSV from Excel or Google Sheets. Review and reorder each draft locally before saving or downloading HTML.</p></div><button type="button" className="compose-secondary" onClick={onBack}>Single article</button></div>
+  <div className="publishing-intro"><div><p className="publishing-kicker">BULK IMPORT</p><h1>Prepare pages in a batch.</h1><p>Bring an ordinary single-sheet XLSX or CSV from Excel or Google Sheets. Review and reorder each draft locally before saving or downloading HTML.</p></div><button type="button" className="compose-secondary" onClick={onBack}>Single article</button></div>
   <div className="publishing-card space-y-4">
    <h2>01 · Import a spreadsheet</h2>
    <p>Download the template; use one row per article (30 max). Title and article columns are required. Use Markdown for headings, and one reference per line. Optional lead image must be a local JPEG, PNG or WebP data URL with alt text, rights details and imageReviewed=true. No remote image fetching.</p>
-   <div className="flex flex-wrap gap-3"><button type="button" className="compose-secondary" onClick={()=>triggerFileDownload(BATCH_TEMPLATE,'article-batch-template.csv','text/csv;charset=utf-8')}>Download CSV template</button><label className="publishing-upload">Import CSV<input aria-label="Import article CSV" type="file" accept=".csv,text/csv" disabled={busy} onChange={e=>{void read(e.target.files?.[0]);e.target.value=''}}/></label></div>
-   <p className="publishing-muted">In Excel or Google Sheets, use Save as / Download → CSV UTF-8. Direct XLSX import and live Sheets connection are not supported yet.</p>
+   <div className="flex flex-wrap gap-3"><button type="button" className="compose-secondary" onClick={()=>triggerFileDownload(BATCH_TEMPLATE,'article-batch-template.csv','text/csv;charset=utf-8')}>Download CSV template</button><label className="publishing-upload">Import CSV or XLSX<input aria-label="Import article CSV" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy} onChange={e=>{void read(e.target.files?.[0]);e.target.value=''}}/></label></div>
+   <p className="publishing-muted">Use the template headers in one visible worksheet. XLSX supports plain text, numbers and booleans; formulas, linked cells and complex workbooks are rejected. For unsupported workbooks, export CSV UTF-8. Live Sheets connection is not available.</p>
   </div>
   {rows.length>0&&<div className="publishing-card space-y-4 mt-4"><h2>02 · Review queue</h2><p>{rows.length} rows · {selected.length} reviewed · Theme: {importTheme.name}</p>
    <ol className="space-y-3">{rows.map((row,i)=><li key={row.key} className="border rounded-lg p-3 min-w-0 break-words"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Row {row.line}: {row.title}</strong><div className="flex flex-wrap gap-2"><button type="button" className="compose-secondary" aria-label={'Move row '+row.line+' up'} disabled={i===0||busy} onClick={()=>move(i,-1)}>↑ Up</button><button type="button" className="compose-secondary" aria-label={'Move row '+row.line+' down'} disabled={i===rows.length-1||busy} onClick={()=>move(i,1)}>↓ Down</button></div></div>
