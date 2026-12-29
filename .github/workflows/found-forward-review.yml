@@ -1,7 +1,7 @@
 name: Found & Forward publishing review
 on:
   push:
-    branches: [review/found-forward-publishing, review/operator-handoff, review/found-forward-v5-theme, review/batch-csv-20261229, review/section-source-selector, review/xlsx-batch-20261229, main]
+    branches: [review/found-forward-publishing, review/operator-handoff, review/found-forward-v5-theme, review/batch-csv-20261229, review/section-source-selector, review/xlsx-batch-20261229, review/xlsx-empty-inline-20261229, main]
   workflow_dispatch:
 permissions:
   contents: read
