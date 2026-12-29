@@ -60,3 +60,44 @@ test('actual editor selects, remaps, moves, saves and exports individual citatio
  assert.ok(await restored.getByRole('checkbox',{name:/Third renamed/}).isChecked());
  }finally{await browser.close();server.close();}
 });
+import {affectedLiteralCitationNumbers} from '../src/utils/literalCitations';
+test('possible author-written numeric citations are flagged only if an existing numbered URI changes',()=>{
+ const article=composeSuppliedArticle({...EMPTY_PUBLISHING_INPUT,article:'# Workshop evidence\n\nIntro cites [2] and [1]. A repeated [2] and a linked label [3](https://third.example/c). [99] is not an existing source.\n\n## Tools\nChoose the tool [2].',references:'First | https://first.example/a\nSecond | https://second.example/b\nThird | https://third.example/c'},'fixture','2026-12-29');
+ const old=article.sources!;
+ assert.deepEqual(affectedLiteralCitationNumbers(article,[old[1],old[0],old[2]]),[1,2]);
+ assert.deepEqual(affectedLiteralCitationNumbers(article,[old[0]]),[2]);
+ assert.deepEqual(affectedLiteralCitationNumbers(article,[{...old[0],title:'Renamed'},old[1],{title:'New third',uri:'https://new.example/c'}]),[]);
+ assert.deepEqual(affectedLiteralCitationNumbers(article,[...old,{title:'Fourth',uri:'https://fourth.example/d'}]),[]);
+ assert.match(article.sections[0].body!,/\[2\] and \[1\]/);
+});
+test('actual editor warns before reference order changes with authored inline numbers and clears stale confirmation',{skip:!process.env.BROWSER_EXECUTABLE},async()=>{
+ const app=express();app.use('/api',(_req,res)=>res.status(503).json({error:'Fixture offline'}));app.use(express.static('dist'));
+ const server=app.listen(0,'127.0.0.1');await once(server,'listening');const address=server.address();if(!address||typeof address==='string')throw Error('No port');
+ const base='http://127.0.0.1:'+address.port;const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:900},acceptDownloads:true});page.setDefaultTimeout(12000);
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>new URL(route.request().url()).origin!==base?route.abort():route.continue());
+  await page.goto(base);const studio=page.getByRole('region',{name:'Publishing Studio'});
+  await studio.getByLabel('Finished article',{exact:true}).fill('# Workshop reference order\n\nFirst note cites [2].\n\n## Instructions\nThis sentence contains [1].');
+  await studio.getByLabel('References',{exact:true}).fill('First | https://first.example/a\nSecond | https://second.example/b');
+  await studio.getByRole('button',{name:'Create page draft'}).click();await page.getByText('Article Details & SEO',{exact:true}).first().waitFor();
+  const section=page.locator('[id^="sec_block_"]').nth(1);await section.locator('summary').filter({hasText:'Section sources'}).click();await section.getByRole('checkbox',{name:/First/}).check();
+  await page.getByText('Private research notes & references',{exact:true}).click();
+  const input=page.getByLabel('Edit article references'),save=page.getByRole('button',{name:'Save reference list',exact:true}),approve=page.getByRole('button',{name:'Save anyway after reviewing inline markers'});
+  const current=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('found_forward_saved_drafts_v1')||'[]')[0].article);
+  const initial=await current();
+  await input.fill('Second | https://second.example/b\nFirst | https://first.example/a');await save.click();await page.getByText(/Possible inline citation numbers \[1\], \[2\]/).waitFor();
+  assert.deepEqual((await current()).sources,initial.sources);assert.deepEqual((await current()).sections,initial.sections);
+  assert.ok(await approve.isVisible());await page.getByRole('button',{name:'Cancel review'}).click();assert.equal(await approve.count(),0);
+  await save.click();await approve.waitFor();await input.fill('First renamed | https://first.example/a\nSecond | https://second.example/b\nThird | https://third.example/c');assert.equal(await approve.count(),0);
+  await save.click();assert.equal(await approve.count(),0);assert.equal((await current()).sources[0].title,'First renamed');
+  await input.fill('Second | https://second.example/b\nFirst renamed | https://first.example/a\nThird | https://third.example/c');await save.click();await approve.waitFor();
+  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await approve.isVisible());assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+  await approve.click();assert.equal(await approve.count(),0);const edited=await current();
+  assert.equal(edited.sources[0].uri,'https://second.example/b');
+  assert.equal(edited.sections[0].body,initial.sections[0].body);assert.equal(edited.sections[1].body,initial.sections[1].body);
+  assert.deepEqual(edited.sections[1].sourceIds,[2]);assert.deepEqual(errors,[]);
+  await page.reload();await page.getByRole('navigation',{name:'Main workspace views'}).getByRole('button',{name:'Editor',exact:true}).click();
+  const restored=await current();assert.deepEqual(restored.sources,edited.sources);assert.deepEqual(restored.sections,edited.sections);
+ }finally{await browser.close();server.close();}
+});
