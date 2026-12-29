@@ -93,7 +93,12 @@ export async function xlsxToBatchCsv(buffer:ArrayBuffer):Promise<string>{
    const col=address![1].charCodeAt(0)-65;if(seen.has(col))fail('Duplicate cell address.');seen.add(col);
    const type=c.getAttribute('t')||'n',v=kids(c,'v')[0]?.textContent||'';let value='';
    if(type==='s'){if(!/^\d+$/.test(v)||Number(v)>=shared.length)fail('Invalid shared string.');value=shared[Number(v)];}
-   else if(type==='inlineStr'){const inline=kids(c,'is');if(inline.length!==1)fail('Invalid text cell.');value=displayText(inline[0]);}
+   else if(type==='inlineStr'){
+    const inline=kids(c,'is');
+    // OpenPyXL serializes an empty string as a self-closing inlineStr cell.
+    if(inline.length===0&&Array.from(c.childNodes).every(node=>node.nodeType===3&&/^[\t\n\r ]*$/.test(node.nodeValue||'')))value='';
+    else{if(inline.length!==1)fail('Invalid text cell.');value=displayText(inline[0]);}
+   }
    else if(type==='b'&&/^[01]$/.test(v))value=v==='1'?'true':'false';
    else if(type==='n'&&(!v||/^-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?$/.test(v)))value=v;
    else fail('Unsupported cell type.');
